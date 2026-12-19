@@ -1,0 +1,9 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.mq5 text eol=lf
+*.set text eol=lf
+*.ini text eol=lf
+*.json text eol=lf
+*.log text eol=lf
+*.ex5 binary

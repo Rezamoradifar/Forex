@@ -1,0 +1,30 @@
+[
+  {
+    "source": "ForexConnectionCheck",
+    "version": "1.00",
+    "compiler_build": 6415,
+    "compiled_date": "2026-12-19",
+    "process_exit": 1,
+    "result_lines": [
+      "Result: 0 errors, 0 warnings, 1006 ms elapsed, cpu='X64 Regular'"
+    ],
+    "success": true,
+    "ex5_bytes": 12142,
+    "source_sha256": "97a3524a1b5bd9d1efc8637e9f1c39cd8aba96f9edb82004fb6cdb5a036bc909",
+    "ex5_sha256": "c11bd2e2a430fe849df72bed8f3b49594e1b8b23b6f7b8c003582192235b63c6"
+  },
+  {
+    "source": "ForexResearchDemo",
+    "version": "1.00",
+    "compiler_build": 6415,
+    "compiled_date": "2026-12-19",
+    "process_exit": 1,
+    "result_lines": [
+      "Result: 0 errors, 0 warnings, 1219 ms elapsed, cpu='X64 Regular'"
+    ],
+    "success": true,
+    "ex5_bytes": 43990,
+    "source_sha256": "24a1d22295abdf3468c2baf0d28fe307a146c5c91069973df8b9c1d6362e202e",
+    "ex5_sha256": "d5ba5c1ba6d1ed965c2ca14b4de61a1b7a080d0b0d359d3007c870f59c458acc"
+  }
+]

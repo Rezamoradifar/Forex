@@ -1,0 +1,12 @@
+; Research preset only. Verify the exact ORO symbol and cost schedule first.
+; Commission=20 is a stress-test assumption per round-trip lot in USD,
+; NOT a verified ORO account commission. This reserve affects sizing only.
+EnableDemoOrders=false
+RiskPercent=0.25
+DailyLossPercent=1.0
+PeakDrawdownPercent=5.0
+MaxEntriesPerDay=4
+MaxSpreadPoints=20
+SlippageBufferPoints=20
+RoundTripCommissionPerLot=20.0
+MagicNumber=2026121901
