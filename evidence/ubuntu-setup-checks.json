@@ -1,6 +1,6 @@
 {
   "kind": "temporary fixture and mocked boundary checks",
-  "tests_run": 45,
+  "tests_run": 48,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
@@ -14,6 +14,9 @@
     "test_exact_whitelisted_snapshot",
     "test_existing_owned_processes_refused_without_kill",
     "test_failed_or_timed_out_wait_blocks_completion",
+    "test_headless_ignores_invalid_or_unrelated_manifest",
+    "test_headless_installer_uses_available_software_manifest",
+    "test_headless_without_software_driver_does_not_override_vulkan",
     "test_idle_wine_requires_successful_wait_in_worker_and_parent",
     "test_incomplete_check_reports_partial_install_without_wine",
     "test_initialized_terminal_stopped_once_per_session_with_orders_disabled",
@@ -54,9 +57,9 @@
   "system_changes_executed": false,
   "fresh_ubuntu_end_to_end_tested": false,
   "checked_date": "2026-12-19",
-  "setup_ubuntu_py_sha256": "1f2210596c1ee804c2737eac26275d19dc1a9aabf1c163c7a266ba70d323fb68",
+  "setup_ubuntu_py_sha256": "ff5239243d421eff14d23060e4eb316ec707c1ffa0eab3c0a12c9d913ab0d5b8",
   "test_suite": "tests/test_setup_ubuntu.py",
-  "test_suite_sha256": "8f78f6aa63fc98bbca22832d174d22748a9a1401dccf886965a9a43f58565672",
+  "test_suite_sha256": "3e5a8052d4e0b8f0a7a8b9a7e94802f3f5544bcc9f6be2aaad78c320e821ef2d",
   "syntax_check": "passed",
   "independent_review": "Original bootstrap and Ubuntu 26.04 review completed; sudo-policy listing fix and seven regression methods independently reviewed with no blocking findings.",
   "read_only_cli_check": {
@@ -182,5 +185,10 @@
     "prior_installer_error_masked_in_simulation": true,
     "wine_runtime_tested": false,
     "target_host_rerun_confirmed": false
+  },
+  "headless_graphics": {
+    "regression_methods": 3,
+    "target_host_rerun_confirmed": false,
+    "scope": "unprivileged Wine setup under Xvfb only"
   }
 }

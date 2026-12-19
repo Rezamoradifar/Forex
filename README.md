@@ -30,10 +30,7 @@ The separate bootstrap installs prerequisites from Ubuntu and WineHQ, downloads 
 If the repository is already at `/opt/forex-research`, run these commands from a root shell:
 
 ```bash
-git -C /opt/forex-research fetch origin momentum-v2
-git -C /opt/forex-research switch momentum-v2
-git -C /opt/forex-research pull --ff-only
-python3 /opt/forex-research/setup_ubuntu.py
+cd /opt/forex-research && git fetch https://github.com/Rezamoradifar/Forex.git momentum-v2 && git switch --detach FETCH_HEAD && python3 setup_ubuntu.py --check && python3 setup_ubuntu.py
 ```
 
 For a new checkout:

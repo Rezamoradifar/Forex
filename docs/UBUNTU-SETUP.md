@@ -7,13 +7,10 @@
 Use a root shell for package installation and creation of the dedicated operating-system account. The bootstrap itself does not run Wine as root.
 
 ```bash
-git -C /opt/forex-research fetch origin momentum-v2
-git -C /opt/forex-research switch momentum-v2
-git -C /opt/forex-research pull --ff-only
-python3 /opt/forex-research/setup_ubuntu.py
+cd /opt/forex-research && git fetch https://github.com/Rezamoradifar/Forex.git momentum-v2 && git switch --detach FETCH_HEAD && python3 setup_ubuntu.py --check && python3 setup_ubuntu.py
 ```
 
-The checkout must already exist for the first command. To obtain it on a new server, use:
+An explicit fetch by URL works with a main-only clone. Switching to FETCH_HEAD leaves the checkout detached for deployment and does not change the local main branch or its upstream. Repeat the command to take a later release. The checkout must already exist for the first command. To obtain it on a new server, use:
 
 ```bash
 git clone --branch momentum-v2 https://github.com/Rezamoradifar/Forex.git /opt/forex-research
@@ -36,6 +33,12 @@ For a new installation, it configures the matching WineHQ repository and signing
 The script does not perform an APT distribution upgrade. It does not configure SSH, grant sudo privileges to the research user, alter the firewall, open desktop ports, or create a persistent trading service. A temporary Xvfb display uses private authentication and has TCP listening disabled.
 
 The terminal installer is downloaded directly from [ORO's official MT5 distribution URL](https://download.terminal.free/cdn/web/oro.capital.group/mt5/orocapitalgroup5setup.exe). MetaQuotes documents the installer's `/auto` and `/path` options in its [installation guide](https://www.metatrader5.com/en/terminal/help/start_advanced/installation). MT5 runs under Wine; see the manufacturer's [Linux guidance](https://www.metatrader5.com/en/terminal/help/start_advanced/install_linux).
+
+## Graphics during setup
+
+The temporary unprivileged Wine session requests [software OpenGL](https://docs.mesa3d.org/envvars.html). When a readable amd64 Lavapipe library and a matching standard Ubuntu manifest are present, the installer selects that CPU driver through the [Vulkan loader](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderDriverInterface.md). Otherwise it retains system Vulkan discovery. It does not change device permissions, GPU drivers, or global configuration.
+
+An incompatible device message on its own does not identify a failed MT5 installation. Inspect the installer exit status and the three executable checks. The new private initialization log retains errors and warnings. Review it for private information before sharing.
 
 ## Paths and ownership
 

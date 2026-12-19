@@ -43,6 +43,8 @@ PREFIX_MARKER = PREFIX / ".forex-research-bootstrap.json"
 MAGIC = "forex-research-ubuntu-bootstrap-v1"
 WINE = Path("/opt/wine-stable/bin/wine")
 WINESERVER = Path("/opt/wine-stable/bin/wineserver")
+VULKAN_ICD_DIR = Path("/usr/share/vulkan/icd.d")
+LAVAPIPE = Path("/usr/lib/x86_64-linux-gnu/libvulkan_lvp.so")
 WINE_KEY = Path("/etc/apt/keyrings/winehq-archive.key")
 WINE_FINGERPRINT = "D43F640145369C51D786DDEA76F1A20FF987672F"
 WINE_KEY_URL = "https://dl.winehq.org/wine-builds/winehq.key"
@@ -373,7 +375,7 @@ def check_mode(repository):
             verify_mt5()
             phase("check", "Actual MT5 binaries and standard library: present.")
         elif state and account and PREFIX.exists():
-            # An interrupted install can have an empty log (WINEDEBUG=-all).
+            # An interrupted install can have an empty log.
             # Inspect only the designated target in the verified private prefix.
             phase("check", "Incomplete MT5 installation at {}".format(MT5_DIR))
             report_binaries()
@@ -628,13 +630,37 @@ def verify_mt5():
         raise SetupError("MT5's actual standard library is empty: {}".format(library))
 
 
+def headless_graphics():
+    """Limit software rendering to the unprivileged Xvfb setup process."""
+    settings = {"LIBGL_ALWAYS_SOFTWARE": "true"}
+    # Keep normal driver discovery unless an amd64 Mesa CPU driver is installed.
+    if not LAVAPIPE.is_file() or not os.access(LAVAPIPE, os.R_OK):
+        return settings
+    for name in ("lvp_icd.x86_64.json", "lvp_icd.json"):
+        manifest = VULKAN_ICD_DIR / name
+        if not manifest.is_file():
+            continue
+        try:
+            data = json.loads(read_regular(manifest, 65536).decode("utf-8"))
+        except (SetupError, ValueError, OSError):
+            continue
+        icd = data.get("ICD") if isinstance(data, dict) else None
+        if not isinstance(icd, dict) or icd.get("library_path") not in (str(LAVAPIPE), LAVAPIPE.name):
+            continue
+        settings["VK_DRIVER_FILES"] = str(manifest)
+        settings["VK_ICD_FILENAMES"] = str(manifest)
+        break
+    return settings
+
+
 def wine_environment():
     environment = dict(BASE_ENV)
     for key in ("DISPLAY", "XAUTHORITY"):
         if not os.environ.get(key):
             raise SetupError("Private Xvfb did not provide {}".format(key))
         environment[key] = os.environ[key]
-    environment.update({"WINEPREFIX": str(PREFIX), "WINEARCH": "wow64", "WINEDEBUG": "-all",
+    environment.update(headless_graphics())
+    environment.update({"WINEPREFIX": str(PREFIX), "WINEARCH": "wow64", "WINEDEBUG": "fixme-all",
                         "WINEDLLOVERRIDES": "mscoree,mshtml,winemenubuilder.exe=",
                         "XDG_CONFIG_HOME": str(APP_HOME / "xdg-config"),
                         "XDG_CACHE_HOME": str(APP_HOME / "xdg-cache"),
@@ -760,6 +786,8 @@ def worker(args):
 
 def initialize_mt5():
     environment = wine_environment()
+    phase("graphics", "Software OpenGL for private Xvfb. Vulkan driver: {}".format(
+        environment.get("VK_DRIVER_FILES", "system discovery (Lavapipe unavailable)")))
     log = APP_HOME / "logs" / ("setup-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + uuid.uuid4().hex[:8] + ".log")
     phase("mt5", "Unprivileged initialization log: {}".format(log))
     with wine_session(environment) as launch:

@@ -271,6 +271,35 @@ class BootstrapTests(unittest.TestCase):
         self.assertNotIn('HOME',env)
         self.assertNotIn('CODEX_HOME',env)
         self.assertNotIn('LD_PRELOAD',env)
+    def test_headless_installer_uses_available_software_manifest(self):
+        lib = self.base/'libvulkan_lvp.so'
+        lib.touch()
+        with patch.multiple(m, VULKAN_ICD_DIR=self.base, LAVAPIPE=lib):
+            for name in ('lvp_icd.json','lvp_icd.x86_64.json'):
+                path = self.base/name
+                path.write_text(json.dumps({'ICD': {'library_path': str(lib)}}))
+                graphics = m.headless_graphics()
+                self.assertEqual(graphics['VK_DRIVER_FILES'], str(path))
+                self.assertEqual(graphics['VK_ICD_FILENAMES'], str(path))
+                self.assertEqual(graphics['LIBGL_ALWAYS_SOFTWARE'],'true')
+    def test_headless_without_software_driver_does_not_override_vulkan(self):
+        with patch.multiple(m, VULKAN_ICD_DIR=self.base, LAVAPIPE=self.base/'missing'), \
+                patch.dict(m.os.environ, {'DISPLAY':':98','XAUTHORITY':'/tmp/mock',
+                                         'VK_DRIVER_FILES':'ignore','VK_ICD_FILENAMES':'ignore'},clear=True):
+            env = m.wine_environment()
+            self.assertNotIn('VK_DRIVER_FILES',env)
+            self.assertNotIn('VK_ICD_FILENAMES',env)
+            self.assertEqual(env['LIBGL_ALWAYS_SOFTWARE'],'true')
+            self.assertEqual(env['WINEDEBUG'],'fixme-all')
+            self.assertEqual(m.os.environ['VK_DRIVER_FILES'],'ignore')
+    def test_headless_ignores_invalid_or_unrelated_manifest(self):
+        lib = self.base/'libvulkan_lvp.so'
+        lib.touch()
+        path = self.base/'lvp_icd.json'
+        with patch.multiple(m, VULKAN_ICD_DIR=self.base, LAVAPIPE=lib):
+            for body in ('not JSON','[]','{"ICD":null}', '{"ICD":{"library_path":"/tmp/other.so"}}'):
+                path.write_text(body)
+                self.assertEqual(m.headless_graphics(),{'LIBGL_ALWAYS_SOFTWARE':'true'})
     def test_ready_worker_never_launches_wine_or_terminal(self):
         if os.getuid()==0: self.skipTest('requires ordinary fixture UID')
         self.actual_fixture(); self.mkdir(self.home/'staging')
