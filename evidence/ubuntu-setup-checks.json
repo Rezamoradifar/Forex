@@ -1,11 +1,12 @@
 {
   "kind": "temporary fixture and mocked boundary checks",
-  "tests_run": 29,
+  "tests_run": 36,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
   "test_names": [
     "test_abnormal_worker_shutdown_is_prefix_scoped_and_unprivileged",
+    "test_account_validation_queries_sudo_without_executing_a_command",
     "test_bounded_wait_allows_transient_but_rejects_persistent_processes",
     "test_cleanup_error_still_terminates_own_xvfb_group",
     "test_empty_insecure_state_directory_rejected",
@@ -27,6 +28,12 @@
     "test_source_symlink_rejected",
     "test_staging_only_whitelisted_files",
     "test_standard_ubuntu_os_release_symlink",
+    "test_sudo_denial_for_other_identity_is_not_accepted",
+    "test_sudo_denial_with_extra_output_is_not_accepted",
+    "test_sudo_empty_and_error_outputs_fail_closed",
+    "test_sudo_explicit_no_grants_allows_both_query_exit_codes",
+    "test_sudo_matching_policy_entries_rejected",
+    "test_sudo_no_grants_still_rejects_abnormal_exit",
     "test_ubuntu_resolute_amd64_supported",
     "test_ubuntu_resolute_codename_mismatch_rejected",
     "test_unknown_existing_home_rejected",
@@ -38,17 +45,17 @@
   "system_changes_executed": false,
   "fresh_ubuntu_end_to_end_tested": false,
   "checked_date": "2026-12-19",
-  "setup_ubuntu_py_sha256": "4e8d59463ee6b43dbfe316fd0b5a52c5ad53e421093ce3d3b26d08986dd7dcf7",
+  "setup_ubuntu_py_sha256": "afa518d415dfb92e258c697defbe29412b68442773d9724fe6fa48f0510ddbfe",
   "test_suite": "tests/test_setup_ubuntu.py",
-  "test_suite_sha256": "224113743d5a2fc64df9b992e52ea92fc5ef1c9961c21a59c00da35dd47997dc",
+  "test_suite_sha256": "b5cc48946ed7222f7e36a806a6622f9b811a6f0dce77c0b7d041ea16af1bcb30",
   "syntax_check": "passed",
-  "independent_review": "Original bootstrap review and six independent isolated checks completed; focused Ubuntu 26.04 patch independently reviewed with no blocking findings.",
+  "independent_review": "Original bootstrap and Ubuntu 26.04 review completed; sudo-policy listing fix and seven regression methods independently reviewed with no blocking findings.",
   "read_only_cli_check": {
     "platform": "Debian 13, non-root",
     "result": "correctly rejected unsupported OS; payload verified; no Wine or account creation",
     "exit_code": 1
   },
-  "validation_limits": "APT, user creation, Wine, and the vendor installer were not executed by these fixture tests. No fresh supported Ubuntu end-to-end installation has been performed.",
+  "validation_limits": "APT, user creation, Wine, and the vendor installer were not executed by these fixture tests. User-supplied Ubuntu 26.04 output shows Wine packages installed before the previous sudo-listing check stopped setup. A complete supported-Ubuntu bootstrap rerun remains unverified.",
   "supported_ubuntu_releases": [
     "22.04",
     "24.04",
@@ -139,5 +146,26 @@
     "ubuntu_prerequisite_notes": "All four requested packages are available for Resolute; xvfb is in universe. APT should resolve release-specific dependencies. No Ubuntu source rewriting is required by this research.",
     "system_changes_executed": false,
     "fresh_ubuntu_end_to_end_tested": false
+  },
+  "sudo_policy_listing_fix": {
+    "checked_date": "2026-12-19",
+    "source_references": [
+      "https://github.com/trifectatechfoundation/sudo-rs/blob/v0.2.13/src/sudo/pipeline/list.rs",
+      "https://github.com/sudo-project/sudo/blob/main/plugins/sudoers/display.c"
+    ],
+    "cause": "Successful listing status is not evidence that the inspected account has sudo privileges.",
+    "acceptance": "Only the complete C-locale explicit no-permissions response for forexresearch, with exit0 or1.",
+    "rejections": [
+      "matching policy entries",
+      "empty output",
+      "authentication or configuration errors",
+      "another account identity",
+      "additional or contradictory output",
+      "abnormal exit"
+    ],
+    "new_regression_methods": 7,
+    "sudo_policy_changed": false,
+    "account_guards_preserved": true,
+    "target_host_rerun_confirmed": false
   }
 }

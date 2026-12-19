@@ -59,6 +59,20 @@ If a run stops, preserve the error and the last output lines. Do not delete the 
 
 An earlier bootstrap version rejected Ubuntu 26.04 before package installation or account creation. Update the checkout and rerun the same setup command to obtain Resolute support. The printed MT5 data path is a destination created during setup, not a command to execute. The bootstrap does not substitute a Noble or Jammy repository on Resolute, and `--no-remove` keeps conflicts with an older installed Wine package layout explicit.
 
+### A sudo-policy check stopped setup
+
+An earlier bootstrap confused a successful `sudo -l -U forexresearch` query with a permission grant. Both upstream sudo-rs and original sudo can successfully list an account that has no allowed commands. The updated check requires the complete C-locale no-permissions message for `forexresearch`, with exit status 0 or 1. Configured policy entries, empty results, warnings, and failed or ambiguous queries still stop setup and include the actual output for diagnosis. It does not change sudo policy, account groups, or password state.
+
+Update the checkout and rerun the setup command. If the check still stops, preserve the displayed output. The same read-only query can be run separately:
+
+```bash
+LC_ALL=C sudo -n -l -U forexresearch
+```
+
+There is no need to delete the dedicated account or the bootstrap state to retry. Once verified, an incomplete setup reuses its own account and installed prerequisites. The installer does not reboot the host; an APT pending-kernel notification is separate from this policy check.
+
+Implementation references: [sudo-rs v0.2.13 list operation](https://github.com/trifectatechfoundation/sudo-rs/blob/v0.2.13/src/sudo/pipeline/list.rs) and [sudo policy display implementation](https://github.com/sudo-project/sudo/blob/main/plugins/sudoers/display.c).
+
 The headless initialization is intended to prepare the research files. Full interactive desktop behavior, vendor login screens, and browser-dependent platform components need separate verification. The official Linux guide describes additional Wine Mono/Gecko installation prompts for interactive use.
 
 ## Validation boundary

@@ -166,6 +166,61 @@ class BootstrapTests(unittest.TestCase):
         self.mkdir(self.home)
         with patch.object(m,'account_or_none',return_value=None):
             with self.assertRaisesRegex(m.SetupError,'without this bootstrap'): m.preflight_state(None)
+    def test_sudo_explicit_no_grants_allows_both_query_exit_codes(self):
+        for returncode in (0, 1):
+            for hostname in ('ubuntu-server', 'research.example.test', 'host_01'):
+                with self.subTest(returncode=returncode, hostname=hostname):
+                    m.validate_sudo_listing(returncode,
+                        'User forexresearch is not allowed to run sudo on {}.\n'.format(hostname))
+    def test_sudo_matching_policy_entries_rejected(self):
+        for entry in ('(ALL : ALL) ALL', '(root) NOPASSWD: /usr/bin/id', '(root) !ALL'):
+            with self.subTest(entry=entry):
+                with self.assertRaisesRegex(m.SetupError, 'matching sudo policy entries'):
+                    m.validate_sudo_listing(0,
+                        'User forexresearch may run the following commands on test-host:\n    '+entry+'\n')
+    def test_sudo_empty_and_error_outputs_fail_closed(self):
+        for returncode in (0, 1, 2):
+            for output in ('', None, 'sudo: a password is required\n',
+                           'sudo: error initializing audit plugin sudoers_audit\n',
+                           'sudo: unable to open /etc/sudoers: Permission denied\n',
+                           'sudo: unknown user forexresearch\n', 'unexpected success\n'):
+                with self.subTest(returncode=returncode, output=output):
+                    with self.assertRaisesRegex(m.SetupError, 'Cannot verify'):
+                        m.validate_sudo_listing(returncode, output)
+    def test_sudo_denial_for_other_identity_is_not_accepted(self):
+        for username in ('root', 'forexresearch2', 'otheruser'):
+            with self.subTest(username=username):
+                with self.assertRaisesRegex(m.SetupError, 'Cannot verify'):
+                    m.validate_sudo_listing(0,
+                        'User {} is not allowed to run sudo on test-host.\n'.format(username))
+    def test_sudo_denial_with_extra_output_is_not_accepted(self):
+        denied='User forexresearch is not allowed to run sudo on test-host.\n'
+        for extra in ('sudo: unable to resolve host test-host\n', 'unexpected output\n',
+                      'User forexresearch may run the following commands on test-host:\n    (ALL) ALL\n'):
+            for output in (extra+denied, denied+extra):
+                with self.subTest(output=output):
+                    with self.assertRaises(m.SetupError):
+                        m.validate_sudo_listing(0, output)
+    def test_sudo_no_grants_still_rejects_abnormal_exit(self):
+        for returncode in (-9, 2, 127):
+            with self.subTest(returncode=returncode):
+                with self.assertRaisesRegex(m.SetupError, 'Cannot verify'):
+                    m.validate_sudo_listing(returncode,
+                        'User forexresearch is not allowed to run sudo on test-host.\n')
+    def test_account_validation_queries_sudo_without_executing_a_command(self):
+        commands=[]
+        def fake_run(command, **kwargs):
+            commands.append(command)
+            if command[0]=='passwd':
+                return SimpleNamespace(stdout='forexresearch L 2026-12-19 0 99999 7 -1\n',returncode=0)
+            self.assertEqual(command, ['/usr/bin/sudo', '-n', '-l', '-U', 'forexresearch'])
+            self.assertEqual(kwargs, {'timeout':30,'capture':True,'allowed':(0,1)})
+            return SimpleNamespace(stdout='User forexresearch is not allowed to run sudo on test-host.\n',returncode=0)
+        with patch.object(m.grp,'getgrgid',return_value=SimpleNamespace(gr_name=m.USERNAME)), patch.object(m.os,'getgrouplist',return_value=[self.account.pw_gid]), patch.object(m.os,'geteuid',return_value=0), patch.object(m.shutil,'which',return_value='/usr/bin/sudo'), patch.object(m,'run',side_effect=fake_run):
+            m.validate_account(self.account,self.state)
+        self.assertEqual(len(commands),2)
+        self.assertEqual(m.BASE_ENV['LC_ALL'],'C')
+        self.assertEqual(m.BASE_ENV['LANG'],'C')
     def test_unknown_existing_prefix_marker_rejected(self):
         self.mkdir(self.prefix)
         with self.assertRaises(m.SetupError): m.check_prefix_marker(self.state['token'])

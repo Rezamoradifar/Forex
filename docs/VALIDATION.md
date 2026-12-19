@@ -10,10 +10,10 @@ Updated 2026-12-19. This document distinguishes observed results from work still
 | Compile `ForexConnectionCheck.mq5` | Passed: 0 errors, 0 warnings, fresh EX5 output | [Checker compiler log](../evidence/ForexConnectionCheck-compile.log) |
 | Source and binary identification | SHA-256 values recorded with compilation results | [Compile status](../evidence/compile-status.json) |
 | Existing-terminal file copier | Eight isolated filesystem checks passed; installed from the GitHub checkout into a prepared Linux MT5 data folder | Six payload hashes verified; native Windows execution remains untested |
-| Ubuntu bootstrap syntax and isolated checks | Passed: 29 fixture/mocked checks; independent review completed | [Bootstrap check results](../evidence/ubuntu-setup-checks.json) and [reproducible tests](../tests/test_setup_ubuntu.py) |
+| Ubuntu bootstrap syntax and isolated checks | Passed: 36 fixture/mocked checks; independent review completed | [Bootstrap check results](../evidence/ubuntu-setup-checks.json) and [reproducible tests](../tests/test_setup_ubuntu.py) |
 | Ubuntu 26.04 WineHQ repository metadata | Official Resolute source and package layout verified; InRelease signature and package/contents hashes verified | Source URLs, fingerprint and hashes recorded in the bootstrap check results |
 | Ubuntu bootstrap read-only CLI | Correctly rejected the local Debian 13 host without starting setup | `--check` exit 1; repository payload verified |
-| Fresh Ubuntu bootstrap installation | Not executed end to end on a supported fresh host | APT, account creation and vendor installer integration still require a real-host run |
+| Fresh Ubuntu bootstrap installation | Not completed end to end on a supported fresh host | User-supplied Ubuntu 26.04 output shows Wine packages installed, followed by the old sudo-listing check stopping setup; vendor installer completion remains unverified |
 | Initial EURUSD/H1 tester launch | Did not start: no trading account specified | MT5 journal message quoted below |
 | Historical performance evaluation | Not run | No backtest report |
 | Broker demo execution | Not run | No demo execution result |
@@ -26,7 +26,7 @@ This establishes a blocked launch, not a completed test or a trading result. No 
 
 ## Ubuntu bootstrap checks
 
-The 29 isolated checks exercise payload and copier integrity, manifest mappings, source paths, the standard Ubuntu `os-release` symlink, ownership/provenance rejection, restricted staging, MT5 binary/library checks, signing-key validation, read-only inspection, completed-installation reruns, and bounded cleanup. Five added regression checks cover Ubuntu 26.04 detection, codename consistency, the exact source profiles, release-specific architecture handling, and refusal of an unexpected Resolute source architecture. External operations such as APT, account creation and Wine execution are mocked. These results establish local control-flow behavior, not a successful fresh Ubuntu installation or complete interactive MT5 compatibility.
+The 36 isolated checks exercise payload and copier integrity, manifest mappings, source paths, the standard Ubuntu `os-release` symlink, ownership/provenance rejection, restricted staging, MT5 binary/library checks, signing-key validation, read-only inspection, completed-installation reruns, and bounded cleanup. Five regression checks cover Ubuntu 26.04 detection, codename consistency, the exact source profiles, release-specific architecture handling, and refusal of an unexpected Resolute source architecture. Seven further parameterized checks cover sudo-policy listing: explicit no-grant answers with both normal exit codes, configured policy entries, errors and empty results, a different account identity, contradictory output, abnormal exits, and the read-only invocation from account validation. External operations such as APT, account creation and Wine execution are mocked. These results establish local control-flow behavior, not a successful fresh Ubuntu installation or complete interactive MT5 compatibility.
 
 Run the same suite as an ordinary Linux user, with Python's standard library only:
 

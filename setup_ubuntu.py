@@ -249,6 +249,30 @@ def validate_owned_directory(path, uid, missing_ok=False):
             raise SetupError("Expected a private directory owned by {}: {}".format(USERNAME, path))
 
 
+def validate_sudo_listing(returncode, output):
+    """Accept only an explicit no-grants answer for the dedicated account.
+
+    A successful `sudo -l -U` query can exit 0 even when the inspected user
+    has no privileges. Query success is not a permission grant. BASE_ENV
+    fixes the locale to C; ambiguous output must never authorize setup.
+    """
+    listing = (output or "").strip()
+    hostname = r"[A-Za-z0-9][A-Za-z0-9_.-]*"
+    denied = r"User {} is not allowed to run sudo on {}\.".format(
+        re.escape(USERNAME), hostname)
+    if returncode in (0, 1) and re.fullmatch(denied, listing):
+        return
+    granted = r"User {} may run the following commands on {}:".format(
+        re.escape(USERNAME), hostname)
+    if re.search(r"^" + granted + r"$", listing, re.M):
+        reason = "The dedicated forexresearch account has matching sudo policy entries; refusing to run."
+    else:
+        reason = "Cannot verify that the dedicated forexresearch account has no sudo privileges."
+    raise SetupError(
+        "{} Inspect with: LC_ALL=C sudo -n -l -U {}. Exit {}; output: {}".format(
+            reason, USERNAME, returncode, listing[-2000:] or "<empty>"))
+
+
 def validate_account(account, state):
     if (state is None or state.get("uid") != account.pw_uid or account.pw_uid == 0 or
             account.pw_dir != str(APP_HOME) or account.pw_shell not in ("/usr/sbin/nologin", "/sbin/nologin")):
@@ -264,10 +288,11 @@ def validate_account(account, state):
         status = run(["passwd", "-S", USERNAME], capture=True).stdout.split()
         if len(status) < 2 or status[1] != "L":
             raise SetupError("Dedicated account password must remain locked.")
-        if shutil.which("sudo", path=BASE_ENV["PATH"]):
-            result = run(["sudo", "-n", "-l", "-U", USERNAME], capture=True, allowed=(0, 1))
-            if result.returncode == 0:
-                raise SetupError("The dedicated forexresearch account has sudo privileges; refusing to run.")
+        sudo = shutil.which("sudo", path=BASE_ENV["PATH"])
+        if sudo:
+            result = run([sudo, "-n", "-l", "-U", USERNAME],
+                         timeout=30, capture=True, allowed=(0, 1))
+            validate_sudo_listing(result.returncode, result.stdout)
 
 
 def owned_processes(uid):
