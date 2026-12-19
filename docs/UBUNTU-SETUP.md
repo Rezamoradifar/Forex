@@ -7,6 +7,8 @@
 Use a root shell for package installation and creation of the dedicated operating-system account. The bootstrap itself does not run Wine as root.
 
 ```bash
+git -C /opt/forex-research fetch origin momentum-v2
+git -C /opt/forex-research switch momentum-v2
 git -C /opt/forex-research pull --ff-only
 python3 /opt/forex-research/setup_ubuntu.py
 ```
@@ -14,7 +16,7 @@ python3 /opt/forex-research/setup_ubuntu.py
 The checkout must already exist for the first command. To obtain it on a new server, use:
 
 ```bash
-git clone https://github.com/Rezamoradifar/Forex.git /opt/forex-research
+git clone --branch momentum-v2 https://github.com/Rezamoradifar/Forex.git /opt/forex-research
 python3 /opt/forex-research/setup_ubuntu.py
 ```
 
@@ -22,7 +24,7 @@ python3 /opt/forex-research/setup_ubuntu.py
 
 ## System changes
 
-The bootstrap validates the six whitelisted project payload files and the file copier before changing the system. It checks the operating system and architecture, and refuses an unrelated existing account or installation at its reserved paths.
+The bootstrap validates the ten whitelisted project payload files and the file copier before changing the system. It checks the operating system and architecture, and refuses an unrelated existing account or installation at its reserved paths.
 
 For a new installation, it configures the matching WineHQ repository and signing key, and installs the required packages through APT. Ubuntu 22.04 and 24.04 use WineHQ's split amd64/i386 package layout, so the script enables i386 when it is absent. Ubuntu 26.04 uses the official amd64-only Resolute packages; that branch does not add or remove any foreign architecture. It uses the source for the detected Ubuntu release and verifies the expected signing-key fingerprint. Conflicting existing WineHQ sources cause a clear error instead of being silently replaced. The official package sources are:
 
@@ -59,6 +61,12 @@ If a run stops, preserve the error and the last output lines. Do not delete the 
 
 An earlier bootstrap version rejected Ubuntu 26.04 before package installation or account creation. Update the checkout and rerun the same setup command to obtain Resolute support. The printed MT5 data path is a destination created during setup, not a command to execute. The bootstrap does not substitute a Noble or Jammy repository on Resolute, and `--no-remove` keeps conflicts with an older installed Wine package layout explicit.
 
+### Wine shutdown interrupted setup
+
+Run `python3 setup_ubuntu.py --check` as root to inspect an interrupted installation. When the prefix marker and account pass validation, the check reports the three executable files individually. An incomplete state can pass preflight. It still requires a successful installation before MT5 can be used.
+
+Wine 11 can return a silent status 1 from `wineserver -k` if no server holds the lock. The installer requires a successful bounded `-w` wait, rejects diagnostic failures, and still checks for remaining account processes before marking the installation ready. A failed cleanup now leaves the original installation error visible. See the [Wine option handler](https://github.com/wine-mirror/wine/blob/wine-11.0/server/main.c) and [server lock code](https://github.com/wine-mirror/wine/blob/wine-11.0/server/request.c).
+
 ### A sudo-policy check stopped setup
 
 An earlier bootstrap confused a successful `sudo -l -U forexresearch` query with a permission grant. Both upstream sudo-rs and original sudo can successfully list an account that has no allowed commands. The updated check requires the complete C-locale no-permissions message for `forexresearch`, with exit status 0 or 1. Configured policy entries, empty results, warnings, and failed or ambiguous queries still stop setup and include the actual output for diagnosis. It does not change sudo policy, account groups, or password state.
@@ -77,4 +85,4 @@ The headless initialization is intended to prepare the research files. Full inte
 
 ## Validation boundary
 
-The EA and connection checker have verified compiler results. The existing file copier has passed isolated filesystem checks and has been run against the prepared research terminal. The new Ubuntu bootstrap is reviewed and checked with local fixtures; it has not yet been executed end to end on a fresh supported Ubuntu host. Refer to [validation status](VALIDATION.md) for the current evidence and remaining runtime work.
+The two EAs and connection checker have verified compiler results. The existing file copier has passed isolated filesystem checks and has been run against the prepared research terminal. The new Ubuntu bootstrap is reviewed and checked with local fixtures; it has not yet been executed end to end on a fresh supported Ubuntu host. Refer to [validation status](VALIDATION.md) for the current evidence and remaining runtime work.

@@ -1,16 +1,18 @@
-# Forex MT5 Research
+# Forex Momentum Demo 2.00
 
-A MetaTrader 5 research Expert Advisor with source code, compiled EX5 files, a read-only connection checker, an installer for an existing MT5 data directory, and a separate Ubuntu setup command.
+This MT5 Expert Advisor evaluates an hourly EURUSD momentum rule on five-digit quotes, with a USD demo or Strategy Tester account. The executable, source code and preset are included. Online demo orders are disabled by default. The EA rejects real and contest accounts outside Strategy Tester.
 
-**This release is for demo accounts and Strategy Tester. Profitability has not been established.** Outside the tester, the EA rejects real and contest accounts. Online demo orders are disabled by default; simulated tester orders are handled separately.
+**The selected strategy lost USD 6.94 in total across three independent USD 1,000 historical simulations.** Higher costs increased the aggregate loss to USD 57.24. Keep the EA in observation mode. [Methods, sample dates and comparison](research/README.md) · [راهنمای فارسی](docs/INSTALL-FA.md)
 
-[راهنمای نصب فارسی](docs/INSTALL-FA.md) · [Ubuntu setup](docs/UBUNTU-SETUP.md) · [Validation status](docs/VALIDATION.md)
+## What changed
 
-## Verified status
+- Wait for a closed H1 candle with EMA20 above EMA50 above EMA200 for a long, or the reverse ordering for a short. The candle's body must exceed the mean true range of the last 14 completed bars. Its close must lie within the outer 15% in the signal direction.
+- Use only the first minute of the next contiguous hour. Eligible opening hours are 07 through 18 on the server clock from Monday through Thursday and 07 through 13 on Friday. These limits apply to new entries. Positions can remain open overnight.
+- Set an initial stop at twice ATR, widened if needed for broker constraints. Set a target three times the initial price risk. Allow one attempt per broker day. Skip trades whose minimum volume exceeds the planned 0.25% equity budget.
+- Stop new entries on a 1% daily equity decline or a latched 5% decline from observed peak equity. Existing positions retain their stops and targets. Slippage, market gaps and costs can exceed the planned risk. No martingale, grid or averaging down.
+- Share the prior risk state for the dedicated demo account. Run one EA instance on one terminal. The new instance lock cannot stop other terminals or legacy EAs.
 
-Both programs were compiled with the official ORO MT5/MetaEditor build 6415 on 2026-12-19, with **0 errors and 0 warnings**. The resulting EX5 files are included. Evidence is recorded in [the EA compiler log](evidence/ForexResearchDemo-compile.log), [the checker compiler log](evidence/ForexConnectionCheck-compile.log), and [compile-status.json](evidence/compile-status.json).
-
-An initial Strategy Tester launch was attempted, but MT5 reported `tester not started because the account is not specified`. No backtest report, performance result, or demo trading result has been produced.
+All three programs were compiled with ORO MetaEditor build 6415. [Momentum compiler log](evidence/ForexMomentumDemo-compile.log) · [File hashes](evidence/compile-status.json) · [Validation](docs/VALIDATION.md)
 
 ## Install
 
@@ -23,11 +25,13 @@ Choose the command that matches the machine you are using. An absolute path on o
 
 ### Fresh Ubuntu server
 
-The separate bootstrap installs prerequisites from Ubuntu and WineHQ, downloads ORO's MT5 installer from its official distribution URL, initializes a private portable terminal, and then installs the six project payload files. Wine and MT5 run as the dedicated unprivileged user `forexresearch`.
+The separate bootstrap installs prerequisites from Ubuntu and WineHQ, downloads ORO's MT5 installer from its official distribution URL, initializes a private portable terminal, and then installs the ten project payload files. Wine and MT5 run as the dedicated unprivileged user `forexresearch`.
 
 If the repository is already at `/opt/forex-research`, run these commands from a root shell:
 
 ```bash
+git -C /opt/forex-research fetch origin momentum-v2
+git -C /opt/forex-research switch momentum-v2
 git -C /opt/forex-research pull --ff-only
 python3 /opt/forex-research/setup_ubuntu.py
 ```
@@ -35,7 +39,7 @@ python3 /opt/forex-research/setup_ubuntu.py
 For a new checkout:
 
 ```bash
-git clone https://github.com/Rezamoradifar/Forex.git /opt/forex-research
+git clone --branch momentum-v2 https://github.com/Rezamoradifar/Forex.git /opt/forex-research
 python3 /opt/forex-research/setup_ubuntu.py
 ```
 
@@ -54,7 +58,7 @@ In MT5, select **File → Open Data Folder** and note the folder containing `MQL
 Replace the example data-folder path with the actual location:
 
 ```bash
-git clone https://github.com/Rezamoradifar/Forex.git
+git clone --branch momentum-v2 https://github.com/Rezamoradifar/Forex.git
 cd Forex
 python3 install.py --mt5-dir "/path/to/MT5-data" --dry-run
 python3 install.py --mt5-dir "/path/to/MT5-data"
@@ -63,7 +67,7 @@ python3 install.py --mt5-dir "/path/to/MT5-data"
 #### Windows PowerShell
 
 ```powershell
-git clone https://github.com/Rezamoradifar/Forex.git
+git clone --branch momentum-v2 https://github.com/Rezamoradifar/Forex.git
 Set-Location Forex
 py -3 install.py --mt5-dir "C:\path\to\MT5-data" --dry-run
 py -3 install.py --mt5-dir "C:\path\to\MT5-data"
@@ -73,38 +77,15 @@ The installer checks the payload against `checksums.json` before copying. Unchan
 
 | Installed component | Destination under the chosen data folder |
 | --- | --- |
-| EA source and EX5 | `MQL5/Experts/` |
+| Both EA source and EX5 pairs | `MQL5/Experts/` |
 | Read-only checker source and EX5 | `MQL5/Scripts/` |
-| Research input preset | `MQL5/Profiles/Tester/ORO-EURUSD-Research.set` |
-| Tester startup configuration | `ResearchConfigs/ORO-EURUSD-Smoke.ini` |
+| Research input preset | `MQL5/Profiles/Tester/ORO-EURUSD-Research.set` and `ORO-EURUSD-Momentum.set` |
+| Tester startup configuration | `ResearchConfigs/ORO-EURUSD-Smoke.ini` and `ORO-EURUSD-Momentum.ini` |
 
 ## First run
 
-Open the terminal and connect to a dedicated **demo account**. Confirm the broker's exact EURUSD symbol, including any suffix. Run `ForexConnectionCheck` from Navigator → Scripts on that symbol and inspect its output. It reports connection state, account mode, symbol specifications and a quote snapshot; it places no orders and prints no account identifiers or credentials.
+Open Strategy Tester in MT5 desktop. Select ForexMomentumDemo on EURUSD H1 and load ORO-EURUSD-Momentum.set. Use real ticks, a USD virtual deposit and a separate evaluation period. Inspect commissions, spread, swap and journal messages. A stopped tester can mean missing permissions, broker data or minimum-size restrictions. The EA will not place a trade on demand.
 
-In Strategy Tester, select `ForexResearchDemo`, the verified symbol and H1. Load `ORO-EURUSD-Research.set`. The supplied initial software-test scenario requests real ticks for November 2026, a virtual USD 1,000 deposit and 1:500 leverage. These are test inputs, not an investment recommendation or a profitability evaluation. The terminal must obtain the required history from a trading server. [Official testing instructions](https://www.metatrader5.com/en/terminal/help/algotrading/testing) · [Historical-data requirements](https://www.metatrader5.com/en/terminal/help/algotrading/test_preparation)
+The older ForexResearchDemo and its preset are included only as a baseline for comparison. Choose the matching preset for each version. The supplied INI targets a dedicated portable MT5 folder. It disables online trading, uses only local tester agents, and closes the terminal after testing. Do not run that configuration on a terminal in use.
 
-The INI is intended for a dedicated **portable** MT5 installation, where the installation and data directories coincide. It disables online automated trading and cloud/remote tester agents, and closes the terminal after a completed test. For a normal installation, use the tester UI and select the report location there. Do not start a second terminal instance from an installation already in use.
-
-## Research rules and preset
-
-The EA evaluates a 20/50 EMA crossover on closed H1 candles. Its initial stop distance is twice ATR(14), adjusted for the symbol's permitted price step and stop distance. The target distance is twice the actual stop distance. Position size is rounded down using estimated loss in account currency. An existing position or pending order anywhere on the account blocks a new entry.
-
-| Preset input | Initial value |
-| --- | --- |
-| `EnableDemoOrders` | `false` |
-| Planned risk per entry | 0.25% of equity |
-| Daily entry lock | 1% equity decline from the first observed equity of the broker day |
-| Peak entry lock | 5% decline from the observed equity peak; remains latched |
-| Maximum reserved entry attempts | 4 per broker day |
-| Maximum spread | 20 points |
-| Slippage allowance | 20 points, included in both entry and stop-exit estimates |
-| Commission sizing reserve | USD 20 per round-trip lot in the USD test scenario |
-
-The commission value is a stress assumption, **not a verified broker fee**. It affects position sizing and does not itself charge commission in the tester's transaction ledger. Twenty points equals two pips for a five-digit EURUSD quote; verify the actual symbol specification before using the preset.
-
-Risk percentages are planning estimates. The daily and peak controls stop new entries; they do not close existing positions or guarantee a maximum realized loss. Use one EA instance on a dedicated demo account. Runtime checks and strategy evaluation remain pending; see [VALIDATION.md](docs/VALIDATION.md).
-
-## Rebuild
-
-Open either MQ5 file in MetaEditor and compile it after any source change. Keep the matching source, EX5 and compiler log together. The standard library supplied with MT5 is required by the EA. [Official MetaEditor command-line compilation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide)
+[Official tester documentation](https://www.metatrader5.com/en/terminal/help/algotrading/testing) · [MetaEditor compilation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide)

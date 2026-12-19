@@ -70,7 +70,7 @@ class BootstrapTests(unittest.TestCase):
         library.write_text('// fixture standard library\n')
     def test_exact_whitelisted_snapshot(self):
         version, files = m.verified_sources(self.repo)
-        self.assertEqual(version, '0.4.0')
+        self.assertEqual(version, '0.5.0')
         self.assertEqual(set(files), set(m.PAYLOAD) | {'checksums.json','install.py'})
     def test_payload_tamper_fails_before_system_changes(self):
         (self.repo / next(iter(m.PAYLOAD))).write_text('tamper')
@@ -291,6 +291,102 @@ class BootstrapTests(unittest.TestCase):
                 self.assertEqual(call.args[0][:4],['runuser','--user',m.USERNAME,'--'])
                 self.assertEqual(call.kwargs['env']['WINEPREFIX'],str(self.prefix))
             kill.assert_called_once_with(4321,m.signal.SIGTERM)
+    def test_idle_wine_requires_successful_wait_in_worker_and_parent(self):
+        env = {'WINEPREFIX': str(self.prefix)}
+        for parent in (False, True):
+            with self.subTest(parent=parent), patch.object(m.subprocess, 'run') as command:
+                command.side_effect = [subprocess.CompletedProcess([], 1, ''),
+                                       subprocess.CompletedProcess([], 0, '')]
+                m.stop_prefix(env, via_runuser=parent)
+                launcher = ['runuser', '--user', m.USERNAME, '--'] if parent else []
+                self.assertEqual([c.args[0] for c in command.call_args_list],
+                                 [launcher + [str(m.WINESERVER), flag] for flag in ('-k', '-w')])
+                for call in command.call_args_list:
+                    self.assertEqual(call.kwargs['env'], env)
+                    self.assertEqual(call.kwargs['timeout'], 30)
+    def test_failed_or_timed_out_wait_blocks_completion(self):
+        for failure in (subprocess.CompletedProcess([], 1, 'cannot wait'),
+                        subprocess.TimeoutExpired('wineserver', 30)):
+            with self.subTest(failure=failure), patch.object(m.subprocess, 'run') as command:
+                command.side_effect = [subprocess.CompletedProcess([], 1, ''), failure]
+                with self.assertRaisesRegex(m.SetupError, 'Wine cleanup failed'):
+                    with m.wine_session({'WINEPREFIX': str(self.prefix)}):
+                        pass
+    def test_wine_kill_diagnostic_and_abnormal_exit_rejected(self):
+        for rc, detail in ((1, 'wineserver: not owned by you'), (1, 'runuser: cannot run'), (2, '')):
+            with self.subTest(rc=rc, detail=detail), patch.object(m.subprocess, 'run') as command:
+                command.return_value = subprocess.CompletedProcess([], rc, detail)
+                with self.assertRaises(m.SetupError) as failure:
+                    m.stop_prefix({'WINEPREFIX': str(self.prefix)}, via_runuser=True)
+                self.assertIn(detail or 'exited 2', str(failure.exception))
+    def test_no_shutdown_without_the_private_prefix(self):
+        with patch.object(m, 'run') as command:
+            for env in ({}, {'WINEPREFIX': str(self.base/'different')}):
+                with self.assertRaises(m.SetupError):
+                    m.stop_prefix(env)
+            command.assert_not_called()
+    def test_installer_missing_files_visible_after_wine_has_exited(self):
+        self.marker()
+        self.mkdir(self.home/'downloads')
+        (self.home/'downloads/orocapitalgroup5setup.exe').write_bytes(b'fixture')
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(m, 'wine_environment', return_value={'WINEPREFIX': str(self.prefix)}))
+            stack.enter_context(patch.object(m, 'run_wine', side_effect=[0, 1]))
+            stack.enter_context(patch.object(m, 'download'))
+            stack.enter_context(patch.object(m, 'wait_for', return_value=False))
+            command = stack.enter_context(patch.object(m.subprocess, 'run'))
+            command.side_effect = [subprocess.CompletedProcess([], 1, ''), subprocess.CompletedProcess([], 0, '')]
+            launch = stack.enter_context(patch.object(m.subprocess, 'Popen'))
+            with self.assertRaisesRegex(m.SetupError, 'ORO installer exited 1.*verification failed'):
+                m.initialize_mt5()
+            launch.assert_not_called()
+            self.assertEqual(command.call_count, 2)
+            for name in m.BINARIES:
+                self.assertIn(name, sys.stdout.getvalue())
+    def test_secondary_cleanup_error_does_not_replace_primary_failure(self):
+        with patch.object(m, 'stop_prefix', side_effect=m.SetupError('wait failed')):
+            with self.assertRaisesRegex(m.SetupError, 'original failure'):
+                with m.wine_session({'WINEPREFIX': str(self.prefix)}):
+                    raise m.SetupError('original failure')
+            self.assertIn('wait failed', sys.stdout.getvalue())
+    def test_wine_timeout_keeps_cause_and_reaps_process(self):
+        process = Mock(returncode=None)
+        process.wait.side_effect = [subprocess.TimeoutExpired('setup.exe', 600), 0]
+        with patch.object(m.subprocess, 'Popen', return_value=process), patch.object(m, 'stop_prefix') as stop:
+            with self.assertRaisesRegex(m.SetupError, 'setup.exe timed out after 600'):
+                with m.wine_session({'WINEPREFIX': str(self.prefix)}) as launch:
+                    m.run_wine(['setup.exe'], launch, self.base/'install.log', 600)
+            stop.assert_called_once()
+            self.assertEqual(process.wait.call_count, 2)
+    def test_initialized_terminal_stopped_once_per_session_with_orders_disabled(self):
+        self.actual_fixture()
+        self.mkdir(self.home/'logs')
+        terminal = Mock(returncode=None)
+        with patch.object(m, 'wine_environment', return_value={'WINEPREFIX': str(self.prefix)}), \
+                patch.object(m, 'run_wine', return_value=0), patch.object(m, 'stop_prefix') as stop, \
+                patch.object(m.subprocess, 'Popen', return_value=terminal) as launch:
+            m.initialize_mt5()
+            launch.assert_called_once()
+            self.assertIn('/portable', launch.call_args.args[0])
+            self.assertEqual(stop.call_count, 2)
+            terminal.wait.assert_called_once_with(timeout=30)
+            self.assertIn(b'AllowLiveTrading=0', (self.mt5/'research-init.ini').read_bytes())
+    def test_incomplete_check_reports_partial_install_without_wine(self):
+        self.marker()
+        self.pe(self.mt5 / 'terminal64.exe')
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(m, 'operating_system', return_value=('26.04', 'resolute')))
+            stack.enter_context(patch.object(m, 'wine_packages_ready', return_value=True))
+            stack.enter_context(patch.object(m, 'read_state', return_value=self.state))
+            stack.enter_context(patch.object(m, 'preflight_state', return_value=self.account))
+            launch = stack.enter_context(patch.object(m.subprocess, 'Popen'))
+            self.assertEqual(m.check_mode(self.repo), 0)
+            output = sys.stdout.getvalue()
+            self.assertIn('Bootstrap state: incomplete', output)
+            self.assertIn('terminal64.exe: verified', output)
+            self.assertIn('metatester64.exe: Required path does not exist', output)
+            launch.assert_not_called()
+            self.assertFalse(self.state['ready'])
     def test_cleanup_error_still_terminates_own_xvfb_group(self):
         self.marker(); process=Mock(pid=4322); process.wait.return_value=1
         with patch.object(m,'run',side_effect=m.SetupError('mock cleanup failure')),patch.object(m.os,'killpg') as kill:

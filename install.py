@@ -20,6 +20,10 @@ import uuid
 
 
 PAYLOAD = {
+    "MQL5/Experts/ForexMomentumDemo.mq5": "MQL5/Experts/ForexMomentumDemo.mq5",
+    "MQL5/Experts/ForexMomentumDemo.ex5": "MQL5/Experts/ForexMomentumDemo.ex5",
+    "MQL5/Profiles/Tester/ORO-EURUSD-Momentum.set": "MQL5/Profiles/Tester/ORO-EURUSD-Momentum.set",
+    "config/ORO-EURUSD-Momentum.ini": "ResearchConfigs/ORO-EURUSD-Momentum.ini",
     "MQL5/Experts/ForexResearchDemo.mq5": "MQL5/Experts/ForexResearchDemo.mq5",
     "MQL5/Experts/ForexResearchDemo.ex5": "MQL5/Experts/ForexResearchDemo.ex5",
     "MQL5/Scripts/ForexConnectionCheck.mq5": "MQL5/Scripts/ForexConnectionCheck.mq5",
@@ -95,7 +99,7 @@ def build_plan(repository, target):
     if not isinstance(version, str) or not re.fullmatch(r"\d+(?:\.\d+){1,2}", version):
         raise InstallError("checksums.json has an invalid version")
     if len(manifest["files"]) != len(PAYLOAD):
-        raise InstallError("Manifest must contain exactly the six research payload files")
+        raise InstallError("Manifest must contain exactly the ten research payload files")
 
     seen = set()
     plan = []
@@ -199,7 +203,7 @@ def main(argv=None):
         version, plan = build_plan(repository, target)
         print("Forex Research Demo {}".format(version))
         print("MT5 data folder: {}".format(target))
-        print("All six payload SHA-256 hashes verified.")
+        print("All ten payload SHA-256 hashes verified.")
         for item in plan:
             print("{} {} -> {}".format(item["action"].upper(), item["source"], item["path"]))
         if args.dry_run:

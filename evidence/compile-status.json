@@ -26,5 +26,19 @@
     "ex5_bytes": 43990,
     "source_sha256": "24a1d22295abdf3468c2baf0d28fe307a146c5c91069973df8b9c1d6362e202e",
     "ex5_sha256": "d5ba5c1ba6d1ed965c2ca14b4de61a1b7a080d0b0d359d3007c870f59c458acc"
+  },
+  {
+    "source": "ForexMomentumDemo",
+    "version": "2.00",
+    "compiler_build": 6415,
+    "compiled_date": "2026-12-19",
+    "process_exit": 1,
+    "result_lines": [
+      "Result: 0 errors, 0 warnings, 1324 ms elapsed, cpu='X64 Regular'"
+    ],
+    "success": true,
+    "ex5_bytes": 46600,
+    "source_sha256": "d5479d406de6692a424781e3fa5d4512743af958e0a1346d9446cacfd435940a",
+    "ex5_sha256": "26e79fae15515cf567ee63b10e2a2753f5f4a68e8bb9d61da551cdb3c7f99189"
   }
 ]

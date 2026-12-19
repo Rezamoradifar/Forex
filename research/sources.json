@@ -1,0 +1,29 @@
+[
+  {
+    "repo": "Gianniskas/mt5-m1-bars-us500-eurusd-xauusd",
+    "path": "EURUSD_h1.csv",
+    "fn": "f.csv",
+    "sha": "c00b90394dbaf0e51bbe1a9097094075d5487b45",
+    "blob": "04b3d96bdc69131929fe98a66d6db03206a7c962",
+    "sha256": "bbb45850d5fbdb568fd1ed1b518b0c23b43fb982b0226bc7247fe6c3ea03d608",
+    "url": "https://raw.githubusercontent.com/Gianniskas/mt5-m1-bars-us500-eurusd-xauusd/c00b90394dbaf0e51bbe1a9097094075d5487b45/EURUSD_h1.csv"
+  },
+  {
+    "repo": "getdata-finance/eurusd-1h-ohlcv-forex-historical-data",
+    "path": "EURUSD_1h.csv",
+    "fn": "g.csv",
+    "sha": "30230559774f148dda17f6b035f09046e03ed368",
+    "blob": "25c7ac652f23d23a83eeea4a8f5c237179aed15c",
+    "sha256": "72ed2b3dba3a2b5fc500cf802a6c3f6dce0eea69629a39965edbea72719a4957",
+    "url": "https://raw.githubusercontent.com/getdata-finance/eurusd-1h-ohlcv-forex-historical-data/30230559774f148dda17f6b035f09046e03ed368/EURUSD_1h.csv"
+  },
+  {
+    "repo": "komo135/forex-historical-data",
+    "path": "EURUSD/EURUSDh1.csv",
+    "fn": "k.csv",
+    "sha": "e6f76e71ab8cc78d7e7e7fd9c54eb42e5cd9ed9d",
+    "blob": "e319da9fc89439b27e22c0fedc421d75e356faa0",
+    "sha256": "1b29ca23bdc7b2645ae48a0ccb06108263b69e586bdc7d0ba40e66d1e5966eb9",
+    "url": "https://raw.githubusercontent.com/komo135/forex-historical-data/e6f76e71ab8cc78d7e7e7fd9c54eb42e5cd9ed9d/EURUSD/EURUSDh1.csv"
+  }
+]

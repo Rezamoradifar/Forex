@@ -1,6 +1,6 @@
 {
   "kind": "temporary fixture and mocked boundary checks",
-  "tests_run": 36,
+  "tests_run": 45,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
@@ -13,9 +13,15 @@
     "test_exact_official_sources_for_all_supported_releases",
     "test_exact_whitelisted_snapshot",
     "test_existing_owned_processes_refused_without_kill",
+    "test_failed_or_timed_out_wait_blocks_completion",
+    "test_idle_wine_requires_successful_wait_in_worker_and_parent",
+    "test_incomplete_check_reports_partial_install_without_wine",
+    "test_initialized_terminal_stopped_once_per_session_with_orders_disabled",
+    "test_installer_missing_files_visible_after_wine_has_exited",
     "test_installer_tamper_fails",
     "test_key_rejects_extra_primary_and_accepts_subkey",
     "test_manifest_traversal_rejected",
+    "test_no_shutdown_without_the_private_prefix",
     "test_nonzero_worker_result_triggers_cleanup",
     "test_package_architecture_changes_follow_official_release",
     "test_payload_tamper_fails_before_system_changes",
@@ -25,6 +31,7 @@
     "test_ready_worker_never_launches_wine_or_terminal",
     "test_real_binaries_and_standard_library_required",
     "test_resolute_rejects_unexpected_i386_source",
+    "test_secondary_cleanup_error_does_not_replace_primary_failure",
     "test_source_symlink_rejected",
     "test_staging_only_whitelisted_files",
     "test_standard_ubuntu_os_release_symlink",
@@ -40,14 +47,16 @@
     "test_unknown_existing_prefix_marker_rejected",
     "test_unsupported_ubuntu_release_rejected",
     "test_wine_environment_has_only_explicit_private_prefix",
+    "test_wine_kill_diagnostic_and_abnormal_exit_rejected",
+    "test_wine_timeout_keeps_cause_and_reaps_process",
     "test_wrong_pe_architecture_rejected"
   ],
   "system_changes_executed": false,
   "fresh_ubuntu_end_to_end_tested": false,
   "checked_date": "2026-12-19",
-  "setup_ubuntu_py_sha256": "afa518d415dfb92e258c697defbe29412b68442773d9724fe6fa48f0510ddbfe",
+  "setup_ubuntu_py_sha256": "1f2210596c1ee804c2737eac26275d19dc1a9aabf1c163c7a266ba70d323fb68",
   "test_suite": "tests/test_setup_ubuntu.py",
-  "test_suite_sha256": "b5cc48946ed7222f7e36a806a6622f9b811a6f0dce77c0b7d041ea16af1bcb30",
+  "test_suite_sha256": "8f78f6aa63fc98bbca22832d174d22748a9a1401dccf886965a9a43f58565672",
   "syntax_check": "passed",
   "independent_review": "Original bootstrap and Ubuntu 26.04 review completed; sudo-policy listing fix and seven regression methods independently reviewed with no blocking findings.",
   "read_only_cli_check": {
@@ -55,7 +64,7 @@
     "result": "correctly rejected unsupported OS; payload verified; no Wine or account creation",
     "exit_code": 1
   },
-  "validation_limits": "APT, user creation, Wine, and the vendor installer were not executed by these fixture tests. User-supplied Ubuntu 26.04 output shows Wine packages installed before the previous sudo-listing check stopped setup. A complete supported-Ubuntu bootstrap rerun remains unverified.",
+  "validation_limits": "APT, user creation, Wine, and the vendor installer were simulated or excluded from the fixture tests. An Ubuntu 26.04 attempt reached the ORO installer and then reported Wine shutdown errors. The installation result on that host is pending.",
   "supported_ubuntu_releases": [
     "22.04",
     "24.04",
@@ -166,6 +175,12 @@
     "new_regression_methods": 7,
     "sudo_policy_changed": false,
     "account_guards_preserved": true,
+    "target_host_rerun_confirmed": false
+  },
+  "shutdown_checks": {
+    "regression_methods": 9,
+    "prior_installer_error_masked_in_simulation": true,
+    "wine_runtime_tested": false,
     "target_host_rerun_confirmed": false
   }
 }

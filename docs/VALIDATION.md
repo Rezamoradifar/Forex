@@ -6,27 +6,26 @@ Updated 2026-12-19. This document distinguishes observed results from work still
 
 | Check | Result | Evidence |
 | --- | --- | --- |
+| Compile `ForexMomentumDemo.mq5` | 0 errors, 0 warnings, 46,600-byte EX5 | [Compiler log](../evidence/ForexMomentumDemo-compile.log) |
+| Direction calculation | 68,027 eligible inputs matched | [Cross-check](../research/check_signals.py) |
+| Offline checks | 45 bootstrap and 8 additional strategy, risk, simulation and integrity tests passed | [Momentum tests](../tests/test_momentum.py) |
 | Compile `ForexResearchDemo.mq5` | Passed: 0 errors, 0 warnings, fresh EX5 output | [EA compiler log](../evidence/ForexResearchDemo-compile.log) |
 | Compile `ForexConnectionCheck.mq5` | Passed: 0 errors, 0 warnings, fresh EX5 output | [Checker compiler log](../evidence/ForexConnectionCheck-compile.log) |
 | Source and binary identification | SHA-256 values recorded with compilation results | [Compile status](../evidence/compile-status.json) |
-| Existing-terminal file copier | Eight isolated filesystem checks passed; installed from the GitHub checkout into a prepared Linux MT5 data folder | Six payload hashes verified; native Windows execution remains untested |
-| Ubuntu bootstrap syntax and isolated checks | Passed: 36 fixture/mocked checks; independent review completed | [Bootstrap check results](../evidence/ubuntu-setup-checks.json) and [reproducible tests](../tests/test_setup_ubuntu.py) |
+| Existing-terminal file copier | Dry run, installation, and repeat installation in an isolated Linux fixture passed | Ten destination hashes matched. Native Windows installer execution remains untested |
+| Ubuntu bootstrap syntax and isolated checks | 45 isolated checks passed | [Bootstrap check results](../evidence/ubuntu-setup-checks.json) and [reproducible tests](../tests/test_setup_ubuntu.py) |
 | Ubuntu 26.04 WineHQ repository metadata | Official Resolute source and package layout verified; InRelease signature and package/contents hashes verified | Source URLs, fingerprint and hashes recorded in the bootstrap check results |
 | Ubuntu bootstrap read-only CLI | Correctly rejected the local Debian 13 host without starting setup | `--check` exit 1; repository payload verified |
-| Fresh Ubuntu bootstrap installation | Not completed end to end on a supported fresh host | User-supplied Ubuntu 26.04 output shows Wine packages installed, followed by the old sudo-listing check stopping setup; vendor installer completion remains unverified |
-| Initial EURUSD/H1 tester launch | Did not start: no trading account specified | MT5 journal message quoted below |
-| Historical performance evaluation | Not run | No backtest report |
-| Broker demo execution | Not run | No demo execution result |
+| Fresh Ubuntu bootstrap installation | Not completed end to end on a supported fresh host | On Ubuntu 26.04 the ORO installer launched, followed by a Wine shutdown error. MT5 verification and bootstrap completion remain unconfirmed. |
+| MT5 Strategy Tester on the new EA | No completed report | First run required a selected account. Further attempts were unsynchronized and timed out. |
+| Historical hourly simulations | Mixed results, negative aggregate | [Methods and limits](../research/README.md) |
+| Online demo orders | Not enabled | Observation-only default |
 
-Compilation used the official ORO MT5/MetaEditor build 6415. The initial tester attempt requested real ticks for 2026-11-01 through 2026-12-01, a virtual USD 1,000 deposit and 1:500 leverage. MT5 reported:
-
-> tester not started because the account is not specified
-
-This establishes a blocked launch, not a completed test or a trading result. No return, win rate, expectancy, profit factor or measured drawdown is reported.
+The new EA was built in ORO MetaEditor 6415. It produced a fresh executable with clean compiler diagnostics. The standalone tester recognized the new EX5. The November 2026 tick run did not complete, so there is no native performance result for this release. The simulated CSV ledger is separate from the MT5 tester.
 
 ## Ubuntu bootstrap checks
 
-The 36 isolated checks exercise payload and copier integrity, manifest mappings, source paths, the standard Ubuntu `os-release` symlink, ownership/provenance rejection, restricted staging, MT5 binary/library checks, signing-key validation, read-only inspection, completed-installation reruns, and bounded cleanup. Five regression checks cover Ubuntu 26.04 detection, codename consistency, the exact source profiles, release-specific architecture handling, and refusal of an unexpected Resolute source architecture. Seven further parameterized checks cover sudo-policy listing: explicit no-grant answers with both normal exit codes, configured policy entries, errors and empty results, a different account identity, contradictory output, abnormal exits, and the read-only invocation from account validation. External operations such as APT, account creation and Wine execution are mocked. These results establish local control-flow behavior, not a successful fresh Ubuntu installation or complete interactive MT5 compatibility.
+The 45 isolated checks exercise payload and copier integrity, manifest mappings, source paths, the standard Ubuntu `os-release` symlink, ownership/provenance rejection, restricted staging, MT5 binary/library checks, signing-key validation, read-only inspection, completed-installation reruns, and bounded cleanup. Five regression checks cover Ubuntu 26.04 detection, codename consistency, the exact source profiles, release-specific architecture handling, and refusal of an unexpected Resolute source architecture. Seven further parameterized checks cover sudo-policy listing: explicit no-grant answers with both normal exit codes, configured policy entries, errors and empty results, a different account identity, contradictory output, abnormal exits, and the read-only invocation from account validation. Nine additional checks cover repeated shutdown, exit diagnostics, wait failures, prefix isolation, primary errors, timeouts, an initialized terminal fixture and partial installation reporting. External operations such as APT, account creation and Wine execution are mocked. These results establish local control-flow behavior, not a successful fresh Ubuntu installation or complete interactive MT5 compatibility.
 
 Run the same suite as an ordinary Linux user, with Python's standard library only:
 
@@ -45,7 +44,7 @@ Use a dedicated demo account, one active EA instance and no unrelated trading or
 | Area | Required observation | Status |
 | --- | --- | --- |
 | Account and order guards | Unsupported account modes are rejected; observation mode submits no orders | Pending runtime validation |
-| Signal timing | Closed-candle inputs; at most one reserved attempt per signal bar; no replay after restart | Pending |
+| Signal timing | Closed-candle inputs; at most one reserved attempt per day for the new EA; no replay after restart | Pending |
 | Data and symbol checks | Missing history, invalid specifications or excessive spread prevent entry | Pending |
 | Position sizing | Volume rounds down; an unaffordable minimum lot is skipped; margin is sufficient | Pending |
 | Account isolation | Any existing position or pending order blocks an additional entry | Pending |
@@ -59,7 +58,7 @@ Source review and successful compilation do not establish that these runtime cas
 
 ## Strategy evaluation still required
 
-Freeze the initial rules before evaluation and preserve an untouched chronological validation period. Record every parameter variant tried. A small or selectively reported sample is insufficient for a profitability claim.
+Keep the chosen rules fixed when testing new broker data and preserve an untouched chronological validation period. Record every parameter variant tried. A small or selectively reported sample is insufficient for a profitability claim.
 
 Use broker-specific data where available and record missing history or generated replacements. Check actual spread, commission, swap and administrative charges in the test ledger. The EA's commission reserve changes sizing; it does not configure the tester's fee bookkeeping. The tester may shift its effective start when earlier history is insufficient. [Official historical-data preparation](https://www.metatrader5.com/en/terminal/help/algotrading/test_preparation)
 

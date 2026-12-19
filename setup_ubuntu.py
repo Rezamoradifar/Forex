@@ -53,8 +53,12 @@ WINE_SOURCE_ARCHITECTURES = {
 }
 ORO_URL = "https://download.terminal.free/cdn/web/oro.capital.group/mt5/orocapitalgroup5setup.exe"
 # install.py is executable code and is deliberately pinned as well as payloads.
-INSTALLER_SHA256 = "db4320bd481873796a5613e76ee37da17d12e9c1c75477e230938f735c424f5e"
+INSTALLER_SHA256 = "f52fc1f17189bddece8c69b34e6ee76ec38d94bf54264b65b834166ba222aba0"
 PAYLOAD = {
+    "MQL5/Experts/ForexMomentumDemo.mq5": "MQL5/Experts/ForexMomentumDemo.mq5",
+    "MQL5/Experts/ForexMomentumDemo.ex5": "MQL5/Experts/ForexMomentumDemo.ex5",
+    "MQL5/Profiles/Tester/ORO-EURUSD-Momentum.set": "MQL5/Profiles/Tester/ORO-EURUSD-Momentum.set",
+    "config/ORO-EURUSD-Momentum.ini": "ResearchConfigs/ORO-EURUSD-Momentum.ini",
     "MQL5/Experts/ForexResearchDemo.mq5": "MQL5/Experts/ForexResearchDemo.mq5",
     "MQL5/Experts/ForexResearchDemo.ex5": "MQL5/Experts/ForexResearchDemo.ex5",
     "MQL5/Scripts/ForexConnectionCheck.mq5": "MQL5/Scripts/ForexConnectionCheck.mq5",
@@ -144,7 +148,7 @@ def verified_sources(repository):
     if not isinstance(version, str) or not re.fullmatch(r"\d+(?:\.\d+){1,2}", version):
         raise SetupError("Invalid payload version in checksums.json")
     if len(manifest["files"]) != len(PAYLOAD):
-        raise SetupError("Manifest must contain exactly the six approved payload files")
+        raise SetupError("Manifest must contain exactly the ten approved payload files")
     files = {"checksums.json": manifest_data}
     for entry in manifest["files"]:
         if not isinstance(entry, dict):
@@ -348,7 +352,7 @@ def check_mode(repository):
     phase("check", "Read-only inspection: no downloads, package changes, Wine launch, or account changes.")
     try:
         version, _ = verified_sources(repository)
-        phase("check", "Repository payload {}: all six hashes and install.py verified.".format(version))
+        phase("check", "Repository payload {}: all ten hashes and install.py verified.".format(version))
     except (SetupError, OSError) as error:
         failures.append(str(error))
     try:
@@ -368,6 +372,11 @@ def check_mode(repository):
         if state and state["ready"]:
             verify_mt5()
             phase("check", "Actual MT5 binaries and standard library: present.")
+        elif state and account and PREFIX.exists():
+            # An interrupted install can have an empty log (WINEDEBUG=-all).
+            # Inspect only the designated target in the verified private prefix.
+            phase("check", "Incomplete MT5 installation at {}".format(MT5_DIR))
+            report_binaries()
     except PermissionError:
         phase("check", "Private bootstrap state requires root to inspect; rerun --check as root for that detail.")
     except (SetupError, OSError) as error:
@@ -602,6 +611,15 @@ def binaries_present():
         return False
 
 
+def report_binaries():
+    for name in BINARIES:
+        try:
+            verify_pe(MT5_DIR / name)
+            phase("check", "{}: verified amd64 executable".format(name))
+        except (SetupError, OSError) as error:
+            phase("check", "{}: {}".format(name, error))
+
+
 def verify_mt5():
     for name in BINARIES:
         verify_pe(MT5_DIR / name)
@@ -626,23 +644,74 @@ def wine_environment():
     return environment
 
 
-def stop_prefix(environment):
-    # WINEPREFIX is explicit. Never use pkill/killall or touch other prefixes.
-    run([WINESERVER, "-k"], timeout=30, env=environment)
-    run([WINESERVER, "-w"], timeout=30, env=environment)
+def stop_prefix(environment, via_runuser=False):
+    if environment.get("WINEPREFIX") != str(PREFIX):
+        raise SetupError("Refusing to stop Wine outside the dedicated prefix.")
+    launcher = ["runuser", "--user", USERNAME, "--"] if via_runuser else []
+    # Wine 11 can return 1 silently from -k when the server already exited.
+    # Never accept diagnostics on failure or a failed/timed-out wait.
+    result = run(launcher + [WINESERVER, "-k"], timeout=30, env=environment,
+                 capture=True, allowed=(0, 1))
+    if result.returncode == 1 and (result.stdout or "").strip():
+        raise SetupError("wineserver -k failed: {}".format(result.stdout.strip()[-1000:]))
+    try:
+        run(launcher + [WINESERVER, "-w"], timeout=30, env=environment, capture=True)
+    except SetupError as error:
+        raise SetupError("wineserver -w did not confirm shutdown: {}".format(error)) from error
 
 
-def run_wine(arguments, environment, logfile, timeout, allowed=(0,)):
-    phase("mt5", "Running {} (up to {} seconds).".format(Path(str(arguments[0])).name, timeout))
-    with logfile.open("ab") as output:
+@contextlib.contextmanager
+def wine_session(environment):
+    """Stop only this prefix, then reap its direct children even on timeout."""
+    children = []
+
+    def launch(arguments, output):
         process = subprocess.Popen([str(WINE)] + [str(value) for value in arguments],
                                    env=environment, stdout=output, stderr=subprocess.STDOUT)
+        children.append(process)
+        return process
+
+    def close():
+        errors = []
+        try:
+            stop_prefix(environment)
+        except (SetupError, OSError) as error:
+            errors.append(str(error))
+        for process in children:
+            if process.returncode is not None:
+                continue
+            try:
+                try:
+                    process.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    process.terminate()
+                    process.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                errors.append("Wine launcher: {}".format(error))
+        if errors:
+            raise SetupError("Wine cleanup failed: {}".format(" / ".join(errors)))
+
+    try:
+        yield launch
+    except BaseException:
+        try:
+            close()
+        except SetupError as error:
+            phase("error", str(error))
+        raise
+    else:
+        close()
+
+
+def run_wine(arguments, launch, logfile, timeout, allowed=(0,)):
+    phase("mt5", "Running {} (up to {} seconds).".format(Path(str(arguments[0])).name, timeout))
+    with logfile.open("ab") as output:
+        process = launch(arguments, output)
         try:
             code = process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            stop_prefix(environment)
-            process.wait(timeout=30)
-            raise SetupError("Wine step timed out; its private prefix was stopped. See {}".format(logfile))
+            raise SetupError("{} timed out after {} seconds. See {}".format(
+                Path(str(arguments[0])).name, timeout, logfile))
     if code not in allowed:
         raise SetupError("Wine step exited {}. See {}".format(code, logfile))
     return code
@@ -681,7 +750,7 @@ def worker(args):
         phase("mt5", "Completed private installation verified; no Wine/MT5 launch on this rerun.")
     else:
         initialize_mt5()
-    phase("payload", "Installing the six verified research files as their dedicated owner.")
+    phase("payload", "Installing the ten verified research files as their dedicated owner.")
     run(["/usr/bin/python3", "-I", stage / "install.py", "--mt5-dir", MT5_DIR], timeout=120)
     if args.ready:
         phase("complete", "Research payload updated without launching MT5 or changing account/trading settings.")
@@ -693,46 +762,34 @@ def initialize_mt5():
     environment = wine_environment()
     log = APP_HOME / "logs" / ("setup-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + "-" + uuid.uuid4().hex[:8] + ".log")
     phase("mt5", "Unprivileged initialization log: {}".format(log))
-    started = False
-    try:
-        started = True
-        run_wine(["wineboot", "--init"], environment, log, 180)
+    with wine_session(environment) as launch:
+        run_wine(["wineboot", "--init"], launch, log, 180)
         if not binaries_present():
             installer = APP_HOME / "downloads/orocapitalgroup5setup.exe"
             phase("download", "Downloading the official ORO installer over HTTPS.")
             download(ORO_URL, 64 * 1024 * 1024, destination=installer)
             phase("download", "Installer SHA-256: {}".format(hashlib.sha256(read_regular(installer, 64 * 1024 * 1024)).hexdigest()))
-            code = run_wine([installer, "/auto", r"/path:C:\MT5-Research"], environment, log, 600, allowed=(0, 1))
+            code = run_wine([installer, "/auto", r"/path:C:\MT5-Research"], launch, log, 600, allowed=(0, 1))
+            phase("mt5", "ORO installer exit code {}. Checking the three executables.".format(code))
             if not wait_for(binaries_present, 120):
-                raise SetupError("ORO installer exited {}, but all three MT5 executables were not verified. See {}".format(code, log))
+                report_binaries()
+                raise SetupError("ORO installer exited {}. MT5 verification failed. See {}".format(code, log))
             phase("mt5", "Verified terminal64.exe, MetaEditor64.exe and metatester64.exe.")
-        # Stop any installer-launched process before explicitly initializing the terminal.
-        stop_prefix(environment)
+    # The installer session has stopped. Launch only the verified research terminal.
+    with wine_session(environment) as launch:
         config = MT5_DIR / "research-init.ini"
         if config.exists() and read_regular(config, 65536) != SAFE_INIT:
             raise SetupError("Existing initialization config differs from this bootstrap; it will not be overwritten.")
         if not config.exists():
             atomic_write(config, SAFE_INIT)
         with log.open("ab") as output:
-            terminal = subprocess.Popen([str(WINE), str(MT5_DIR / "terminal64.exe"), "/portable",
-                                         r"/config:C:\MT5-Research\research-init.ini"],
-                                        env=environment, stdout=output, stderr=subprocess.STDOUT)
-            try:
-                library = MT5_DIR / "MQL5/Include/Trade/Trade.mqh"
-                if not wait_for(lambda: library.is_file() and library.stat().st_size > 0, 120):
-                    raise SetupError("MT5 did not create its real standard library within two minutes. See {}".format(log))
-                verify_mt5()
-                phase("mt5", "MT5 created its genuine MQL5 standard library with Expert trading disabled.")
-            finally:
-                stop_prefix(environment)
-                try:
-                    terminal.wait(timeout=30)
-                except subprocess.TimeoutExpired:
-                    terminal.terminate()
-                    terminal.wait(timeout=10)
-    finally:
-        if started:
-            stop_prefix(environment)
+            launch([MT5_DIR / "terminal64.exe", "/portable",
+                    r"/config:C:\MT5-Research\research-init.ini"], output)
+            library = MT5_DIR / "MQL5/Include/Trade/Trade.mqh"
+            if not wait_for(lambda: library.is_file() and library.stat().st_size > 0, 120):
+                raise SetupError("MT5 did not create its real standard library within two minutes. See {}".format(log))
+            verify_mt5()
+            phase("mt5", "MT5 created its genuine MQL5 standard library with Expert trading disabled.")
 
 
 def cleanup_failed_worker(process, state):
@@ -755,10 +812,7 @@ def cleanup_failed_worker(process, state):
             if not state["ready"] and PREFIX.exists():
                 check_prefix_marker(state["token"])
                 cleanup_environment = dict(BASE_ENV, WINEPREFIX=str(PREFIX))
-                run(["runuser", "--user", USERNAME, "--", WINESERVER, "-k"],
-                    timeout=30, env=cleanup_environment)
-                run(["runuser", "--user", USERNAME, "--", WINESERVER, "-w"],
-                    timeout=30, env=cleanup_environment)
+                stop_prefix(cleanup_environment, via_runuser=True)
         except (SetupError, OSError) as error:
             cleanup_errors.append("prefix cleanup failed: {}".format(error))
     if cleanup_errors:

@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "files": [
     {
       "source": "MQL5/Experts/ForexResearchDemo.mq5",
@@ -30,6 +30,26 @@
       "source": "config/ORO-EURUSD-Smoke.ini",
       "destination": "ResearchConfigs/ORO-EURUSD-Smoke.ini",
       "sha256": "5fc24205cd743395beaa356eeb078a4387654093dde26eb833c819718699c313"
+    },
+    {
+      "source": "MQL5/Experts/ForexMomentumDemo.mq5",
+      "destination": "MQL5/Experts/ForexMomentumDemo.mq5",
+      "sha256": "d5479d406de6692a424781e3fa5d4512743af958e0a1346d9446cacfd435940a"
+    },
+    {
+      "source": "MQL5/Experts/ForexMomentumDemo.ex5",
+      "destination": "MQL5/Experts/ForexMomentumDemo.ex5",
+      "sha256": "26e79fae15515cf567ee63b10e2a2753f5f4a68e8bb9d61da551cdb3c7f99189"
+    },
+    {
+      "source": "MQL5/Profiles/Tester/ORO-EURUSD-Momentum.set",
+      "destination": "MQL5/Profiles/Tester/ORO-EURUSD-Momentum.set",
+      "sha256": "87287f02b6891f2838ea2729af287793e0b4864693cf98ced85a46a343aa4daf"
+    },
+    {
+      "source": "config/ORO-EURUSD-Momentum.ini",
+      "destination": "ResearchConfigs/ORO-EURUSD-Momentum.ini",
+      "sha256": "c164d517deb04ff34d5902073fdd75ed35258917b74a222aebf2f0ad17685f13"
     }
   ]
 }
