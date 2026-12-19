@@ -9,6 +9,10 @@ Updated 2026-12-19. This document distinguishes observed results from work still
 | Compile `ForexResearchDemo.mq5` | Passed: 0 errors, 0 warnings, fresh EX5 output | [EA compiler log](../evidence/ForexResearchDemo-compile.log) |
 | Compile `ForexConnectionCheck.mq5` | Passed: 0 errors, 0 warnings, fresh EX5 output | [Checker compiler log](../evidence/ForexConnectionCheck-compile.log) |
 | Source and binary identification | SHA-256 values recorded with compilation results | [Compile status](../evidence/compile-status.json) |
+| Existing-terminal file copier | Eight isolated filesystem checks passed; installed from the GitHub checkout into a prepared Linux MT5 data folder | Six payload hashes verified; native Windows execution remains untested |
+| Ubuntu bootstrap syntax and isolated checks | Passed: 24 fixture/mocked checks; independent review completed | [Bootstrap check results](../evidence/ubuntu-setup-checks.json) and [reproducible tests](../tests/test_setup_ubuntu.py) |
+| Ubuntu bootstrap read-only CLI | Correctly rejected the local Debian 13 host without starting setup | `--check` exit 1; repository payload verified |
+| Fresh Ubuntu bootstrap installation | Not executed end to end on a supported fresh host | APT, account creation and vendor installer integration still require a real-host run |
 | Initial EURUSD/H1 tester launch | Did not start: no trading account specified | MT5 journal message quoted below |
 | Historical performance evaluation | Not run | No backtest report |
 | Broker demo execution | Not run | No demo execution result |
@@ -18,6 +22,18 @@ Compilation used the official ORO MT5/MetaEditor build 6415. The initial tester 
 > tester not started because the account is not specified
 
 This establishes a blocked launch, not a completed test or a trading result. No return, win rate, expectancy, profit factor or measured drawdown is reported.
+
+## Ubuntu bootstrap checks
+
+The 24 isolated checks exercise payload and copier integrity, manifest mappings, source paths, the standard Ubuntu `os-release` symlink, ownership/provenance rejection, restricted staging, MT5 binary/library checks, signing-key validation, read-only inspection, completed-installation reruns, and bounded cleanup. External operations such as APT, account creation and Wine execution are mocked. These results establish local control-flow behavior, not a successful fresh Ubuntu installation or complete interactive MT5 compatibility.
+
+Run the same suite as an ordinary Linux user, with Python's standard library only:
+
+```bash
+python3 -B tests/test_setup_ubuntu.py
+```
+
+The fixture suite uses temporary directories and does not install system packages or launch Wine. The actual read-only `--check` command was also run on the local Debian 13 development host; it correctly rejected that unsupported system. The older prepared Wine runtime supplied the compiler evidence above, but it was not created by this new APT bootstrap.
 
 ## Runtime acceptance still required
 

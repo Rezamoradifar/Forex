@@ -1,10 +1,10 @@
 # Forex MT5 Research
 
-A MetaTrader 5 research Expert Advisor with source code, compiled EX5 files, a read-only connection checker, and an installer for an existing MT5 data directory.
+A MetaTrader 5 research Expert Advisor with source code, compiled EX5 files, a read-only connection checker, an installer for an existing MT5 data directory, and a separate Ubuntu setup command.
 
 **This release is for demo accounts and Strategy Tester. Profitability has not been established.** Outside the tester, the EA rejects real and contest accounts. Online demo orders are disabled by default; simulated tester orders are handled separately.
 
-[راهنمای نصب فارسی](docs/INSTALL-FA.md) · [Validation status](docs/VALIDATION.md)
+[راهنمای نصب فارسی](docs/INSTALL-FA.md) · [Ubuntu setup](docs/UBUNTU-SETUP.md) · [Validation status](docs/VALIDATION.md)
 
 ## Verified status
 
@@ -14,13 +14,42 @@ An initial Strategy Tester launch was attempted, but MT5 reported `tester not st
 
 ## Install
 
+Choose the command that matches the machine you are using. An absolute path on one server does not identify a file on another server.
+
+| Situation | Command |
+| --- | --- |
+| Fresh Ubuntu 22.04 or 24.04, amd64, without MT5 | `python3 setup_ubuntu.py` as root; see below |
+| An existing, working MT5 installation | `python3 install.py --mt5-dir "ACTUAL_DATA_FOLDER"` as the MT5 directory owner |
+
+### Fresh Ubuntu server
+
+The separate bootstrap installs prerequisites from Ubuntu and WineHQ, downloads ORO's MT5 installer from its official distribution URL, initializes a private portable terminal, and then installs the six project payload files. Wine and MT5 run as the dedicated unprivileged user `forexresearch`.
+
+If the repository is already at `/opt/forex-research`, run these commands from a root shell:
+
+```bash
+git -C /opt/forex-research pull --ff-only
+python3 /opt/forex-research/setup_ubuntu.py
+```
+
+For a new checkout:
+
+```bash
+git clone https://github.com/Rezamoradifar/Forex.git /opt/forex-research
+python3 /opt/forex-research/setup_ubuntu.py
+```
+
+The read-only `--check` option reports preflight results without installing packages. The bootstrap supports Ubuntu 22.04 and 24.04 on amd64; other systems stop with an explanation. It creates no permanent desktop or trading service. A completed setup leaves MT5 closed, with online automated trading disabled. Demo-account login and historical testing remain separate steps. Read [Ubuntu setup](docs/UBUNTU-SETUP.md) for the system changes, paths, and recovery behavior. Fresh-host end-to-end execution of this bootstrap is still pending; see [validation status](docs/VALIDATION.md).
+
+### Existing MT5 installation
+
 Requirements: Git, Python 3.8 or newer, and an installed MT5 desktop terminal. On Linux, MT5 must already have a working Wine environment. The installer copies this project's files; it does not install MT5 or Wine.
 
 Run the installer as the same operating-system user who owns and uses the MT5 data directory. On Linux and macOS, directory ownership is checked. Do not switch to sudo/root or change ownership merely to install these files.
 
 In MT5, select **File → Open Data Folder** and note the folder containing `MQL5`. Close the terminal before updating its files. Use that folder as `--mt5-dir`; in a portable installation it is also the installation directory. See the [official MT5 startup and data-directory documentation](https://www.metatrader5.com/en/terminal/help/start_advanced/start).
 
-### Linux or macOS
+#### Linux or macOS
 
 Replace the example data-folder path with the actual location:
 
@@ -31,7 +60,7 @@ python3 install.py --mt5-dir "/path/to/MT5-data" --dry-run
 python3 install.py --mt5-dir "/path/to/MT5-data"
 ```
 
-### Windows PowerShell
+#### Windows PowerShell
 
 ```powershell
 git clone https://github.com/Rezamoradifar/Forex.git

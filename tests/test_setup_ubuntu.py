@@ -1,0 +1,230 @@
+import contextlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch, Mock
+
+sys.dont_write_bytecode = True
+REPO = Path(__file__).absolute().parents[1]
+spec = importlib.util.spec_from_file_location('setup_under_test', REPO / 'setup_ubuntu.py')
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+class BootstrapTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='forex-bootstrap-test-')
+        self.base = Path(self.temp.name)
+        self.repo = self.base / 'repo'
+        self.repo.mkdir()
+        for name in list(m.PAYLOAD) + ['checksums.json', 'install.py', 'setup_ubuntu.py']:
+            dest = self.repo / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO / name, dest)
+        self.home = self.base / 'app'
+        self.prefix = self.home / 'prefix'
+        self.mt5 = self.prefix / 'drive_c/MT5-Research'
+        self.state_dir = self.base / 'state'
+        self.account = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid(), pw_dir=str(self.home), pw_shell='/usr/sbin/nologin')
+        self.state = {'format':m.MAGIC, 'username':m.USERNAME, 'home':str(self.home), 'prefix':str(self.prefix), 'uid':os.getuid(), 'token':'a'*32, 'ready':False}
+        self.patches = patch.multiple(m, APP_HOME=self.home, PREFIX=self.prefix, MT5_DIR=self.mt5,
+                                     PREFIX_MARKER=self.prefix / '.forex-research-bootstrap.json',
+                                     STATE_DIR=self.state_dir, STATE_FILE=self.state_dir / 'state.json')
+        self.patches.start()
+        self.stdout = contextlib.redirect_stdout(io.StringIO())
+        self.stdout.__enter__()
+    def tearDown(self):
+        self.stdout.__exit__(None,None,None)
+        self.patches.stop()
+        self.temp.cleanup()
+    def mkdir(self, path):
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.chmod(0o700)
+    def pe(self, path, architecture=0x8664):
+        self.mkdir(path.parent)
+        header = bytearray(256)
+        header[:2] = b'MZ'
+        struct.pack_into('<I', header, 60, 128)
+        header[128:134] = b'PE\x00\x00' + struct.pack('<H', architecture)
+        with path.open('wb') as f:
+            f.write(header)
+            f.truncate(1024*1024)
+    def marker(self):
+        self.mkdir(self.prefix)
+        m.atomic_write(m.PREFIX_MARKER, m.json_bytes({'format':m.MAGIC,'token':self.state['token'],'prefix':str(self.prefix)}))
+    def actual_fixture(self):
+        self.mkdir(self.home)
+        self.marker()
+        for name in m.BINARIES:
+            self.pe(self.mt5 / name)
+        library = self.mt5 / 'MQL5/Include/Trade/Trade.mqh'
+        self.mkdir(library.parent)
+        library.write_text('// fixture standard library\n')
+    def test_exact_whitelisted_snapshot(self):
+        version, files = m.verified_sources(self.repo)
+        self.assertEqual(version, '0.4.0')
+        self.assertEqual(set(files), set(m.PAYLOAD) | {'checksums.json','install.py'})
+    def test_payload_tamper_fails_before_system_changes(self):
+        (self.repo / next(iter(m.PAYLOAD))).write_text('tamper')
+        with patch.object(m,'operating_system') as os_call, patch.object(m,'install_packages') as apt:
+            with self.assertRaises(m.SetupError):
+                m.bootstrap(self.repo)
+            os_call.assert_not_called()
+            apt.assert_not_called()
+            self.assertFalse(self.state_dir.exists())
+    def test_installer_tamper_fails(self):
+        with (self.repo/'install.py').open('a') as f:
+            f.write('\n# changed\n')
+        with self.assertRaisesRegex(m.SetupError, 'install.py does not match'):
+            m.verified_sources(self.repo)
+    def test_manifest_traversal_rejected(self):
+        path=self.repo/'checksums.json'; data=json.loads(path.read_text())
+        data['files'][0]['source']='../escape'
+        path.write_text(json.dumps(data))
+        with self.assertRaises(m.SetupError): m.verified_sources(self.repo)
+    def test_source_symlink_rejected(self):
+        path=self.repo/next(iter(m.PAYLOAD)); saved=self.base/'saved'
+        path.rename(saved); path.symlink_to(saved)
+        with self.assertRaisesRegex(m.SetupError,'without symlinks'): m.verified_sources(self.repo)
+    def test_standard_ubuntu_os_release_symlink(self):
+        real=self.base/'usr/lib/os-release'; real.parent.mkdir(parents=True)
+        real.write_text('ID=ubuntu\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\n')
+        alias=self.base/'etc/os-release'; alias.parent.mkdir()
+        alias.symlink_to('../usr/lib/os-release')
+        path_factory=lambda value: alias if str(value)=='/etc/os-release' else Path(value)
+        with patch.object(m,'Path',side_effect=path_factory), patch.object(m.os,'uname',return_value=SimpleNamespace(machine='x86_64')), patch.object(m,'run',return_value=SimpleNamespace(stdout='amd64\n')):
+            self.assertEqual(m.operating_system(), ('24.04','noble'))
+    def test_unsupported_ubuntu_release_rejected(self):
+        real=self.base/'os-release'; real.write_text('ID=ubuntu\nVERSION_ID="20.04"\nVERSION_CODENAME=focal\n')
+        with patch.object(m,'Path',side_effect=lambda value: real if str(value)=='/etc/os-release' else Path(value)):
+            with self.assertRaisesRegex(m.SetupError,'Supported systems'): m.operating_system()
+    def test_unknown_existing_home_rejected(self):
+        self.mkdir(self.home)
+        with patch.object(m,'account_or_none',return_value=None):
+            with self.assertRaisesRegex(m.SetupError,'without this bootstrap'): m.preflight_state(None)
+    def test_unknown_existing_prefix_marker_rejected(self):
+        self.mkdir(self.prefix)
+        with self.assertRaises(m.SetupError): m.check_prefix_marker(self.state['token'])
+    def test_prefix_marker_mismatch_rejected(self):
+        self.marker()
+        with self.assertRaisesRegex(m.SetupError,'not proven'): m.check_prefix_marker('b'*32)
+    def test_empty_insecure_state_directory_rejected(self):
+        self.state_dir.mkdir(mode=0o777); self.state_dir.chmod(0o777)
+        with self.assertRaisesRegex(m.SetupError,'root-owned and private'): m.read_state()
+    def test_existing_owned_processes_refused_without_kill(self):
+        self.mkdir(self.home)
+        with patch.object(m,'account_or_none',return_value=self.account), patch.object(m,'validate_account'), patch.object(m.os,'geteuid',return_value=0), patch.object(m,'owned_processes',return_value=[123]), patch.object(m.os,'killpg') as kill:
+            with self.assertRaisesRegex(m.SetupError,'already has running processes'): m.preflight_state(self.state)
+            kill.assert_not_called()
+    def test_real_binaries_and_standard_library_required(self):
+        for name in m.BINARIES: self.pe(self.mt5/name)
+        with self.assertRaises(m.SetupError): m.verify_mt5()
+        library=self.mt5/'MQL5/Include/Trade/Trade.mqh'; self.mkdir(library.parent); library.write_text('// genuine fixture\n')
+        m.verify_mt5()
+        (self.mt5/'terminal64.exe').write_bytes(b'MZ')
+        with self.assertRaises(m.SetupError): m.verify_mt5()
+    def test_wrong_pe_architecture_rejected(self):
+        path=self.base/'wrong.exe'; self.pe(path,0x14c)
+        with self.assertRaisesRegex(m.SetupError,'native amd64'): m.verify_pe(path)
+    def test_key_rejects_extra_primary_and_accepts_subkey(self):
+        fpr='fpr:::::::::'+m.WINE_FINGERPRINT+':\n'
+        good='pub::::::::::\n'+fpr+'sub::::::::::\nfpr:::::::::'+'1'*40+':\n'
+        with patch.object(m,'run',return_value=SimpleNamespace(stdout=good)):
+            m.key_fingerprint(b'fixture')
+        bad=good+'pub::::::::::\nfpr:::::::::'+'2'*40+':\n'
+        with patch.object(m,'run',return_value=SimpleNamespace(stdout=bad)):
+            with self.assertRaisesRegex(m.SetupError,'fingerprint changed'): m.key_fingerprint(b'fixture')
+    def test_staging_only_whitelisted_files(self):
+        self.mkdir(self.home/'staging')
+        _,files=m.verified_sources(self.repo)
+        # Ownership call is mocked: never chown even temporary data in this test.
+        with patch.object(m.os,'chown'):
+            stage=m.stage_sources(files,self.account)
+        actual={str(path.relative_to(stage)) for path in stage.rglob('*') if path.is_file()}
+        self.assertEqual(actual,set(files))
+        self.assertNotIn('setup_ubuntu.py',actual)
+        m.verified_sources(stage)
+    def test_wine_environment_has_only_explicit_private_prefix(self):
+        with patch.dict(m.os.environ,{'DISPLAY':':98','XAUTHORITY':'/tmp/private-cookie'},clear=True):
+            env=m.wine_environment()
+        self.assertEqual(env['WINEPREFIX'],str(self.prefix))
+        self.assertEqual(env['WINEARCH'],'wow64')
+        self.assertNotIn('HOME',env)
+        self.assertNotIn('CODEX_HOME',env)
+        self.assertNotIn('LD_PRELOAD',env)
+    def test_ready_worker_never_launches_wine_or_terminal(self):
+        if os.getuid()==0: self.skipTest('requires ordinary fixture UID')
+        self.actual_fixture(); self.mkdir(self.home/'staging')
+        with patch.object(m.os,'chown'):
+            _,files=m.verified_sources(self.repo); stage=m.stage_sources(files,self.account)
+        args=SimpleNamespace(stage=str(stage),token=self.state['token'],ready=True)
+        with patch.object(m.pwd,'getpwnam',return_value=self.account), patch.object(m,'initialize_mt5') as init, patch.object(m,'run') as command:
+            m.worker(args)
+            init.assert_not_called()
+            self.assertEqual(command.call_count,1)
+            self.assertIn('--mt5-dir',command.call_args.args[0])
+    def test_abnormal_worker_shutdown_is_prefix_scoped_and_unprivileged(self):
+        self.marker(); process=Mock(pid=4321); process.wait.return_value=7
+        with patch.object(m,'run') as run, patch.object(m.os,'killpg') as kill:
+            m.cleanup_failed_worker(process,self.state)
+            self.assertEqual(run.call_count,2)
+            for call in run.call_args_list:
+                self.assertEqual(call.args[0][:4],['runuser','--user',m.USERNAME,'--'])
+                self.assertEqual(call.kwargs['env']['WINEPREFIX'],str(self.prefix))
+            kill.assert_called_once_with(4321,m.signal.SIGTERM)
+    def test_cleanup_error_still_terminates_own_xvfb_group(self):
+        self.marker(); process=Mock(pid=4322); process.wait.return_value=1
+        with patch.object(m,'run',side_effect=m.SetupError('mock cleanup failure')),patch.object(m.os,'killpg') as kill:
+            with self.assertRaisesRegex(m.SetupError,'prefix cleanup failed'): m.cleanup_failed_worker(process,self.state)
+            kill.assert_called_once_with(4322,m.signal.SIGTERM)
+    def test_nonzero_worker_result_triggers_cleanup(self):
+        process=Mock(pid=4323); process.wait.return_value=137
+        with patch.object(m.subprocess,'Popen',return_value=process),patch.object(m,'cleanup_failed_worker') as cleanup:
+            with self.assertRaisesRegex(m.SetupError,'exited 137'): m.run_worker(b'print(1)',self.base/'stage',self.state)
+            cleanup.assert_called_once_with(process,self.state)
+    def test_readonly_check_never_launches_wine_or_modifies_system(self):
+        with patch.object(m,'operating_system',return_value=('24.04','noble')), patch.object(m,'wine_packages_ready',return_value=False), patch.object(m,'read_state',return_value=None), patch.object(m,'preflight_state',return_value=None), patch.object(m,'install_packages') as apt, patch.object(m,'prepare_account') as account, patch.object(m,'run_worker') as wine:
+            self.assertEqual(m.check_mode(self.repo),0)
+            apt.assert_not_called(); account.assert_not_called(); wine.assert_not_called()
+    def test_ready_bootstrap_skips_apt_and_account_changes(self):
+        self.actual_fixture(); self.mkdir(self.home/'staging'); self.mkdir(self.state_dir)
+        state=dict(self.state,ready=True)
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(m,'operating_system',return_value=('24.04','noble')))
+            stack.enter_context(patch.object(m.os,'geteuid',return_value=0))
+            stack.enter_context(patch.object(m.shutil,'which',return_value='/usr/bin/fixture'))
+            stack.enter_context(patch.object(m,'setup_lock',return_value=contextlib.nullcontext()))
+            stack.enter_context(patch.object(m,'read_state',return_value=state))
+            stack.enter_context(patch.object(m,'preflight_state',return_value=self.account))
+            stack.enter_context(patch.object(m.shutil,'disk_usage',return_value=SimpleNamespace(free=4*1024**3)))
+            stack.enter_context(patch.object(m,'stage_sources',return_value=self.home/'staging/fixture'))
+            runner=stack.enter_context(patch.object(m,'run_worker'))
+            stack.enter_context(patch.object(m,'owned_processes',return_value=[]))
+            apt=stack.enter_context(patch.object(m,'install_packages'))
+            account=stack.enter_context(patch.object(m,'prepare_account'))
+            wine=stack.enter_context(patch.object(m,'wine_packages_ready',return_value=False))
+            m.bootstrap(self.repo)
+            runner.assert_called_once(); apt.assert_not_called(); account.assert_not_called(); wine.assert_not_called()
+    def test_bounded_wait_allows_transient_but_rejects_persistent_processes(self):
+        with patch.object(m.time,'sleep'):
+            self.assertTrue(m.wait_for(Mock(side_effect=[False,False,True]),15))
+        with patch.object(m.time,'monotonic',side_effect=[0,0,20]),patch.object(m.time,'sleep'):
+            self.assertFalse(m.wait_for(lambda:False,15))
+
+if __name__=='__main__':
+    suite=unittest.defaultTestLoader.loadTestsFromTestCase(BootstrapTests)
+    result=unittest.TextTestRunner(verbosity=2).run(suite)
+    evidence={'kind':'temporary fixture and mocked boundary checks','tests_run':result.testsRun,
+              'failures':len(result.failures),'errors':len(result.errors),'skipped':len(result.skipped),
+              'test_names':[name for name in unittest.defaultTestLoader.getTestCaseNames(BootstrapTests)],
+              'system_changes_executed':False,'fresh_ubuntu_end_to_end_tested':False}
+    print(json.dumps(evidence, indent=2))
+    sys.exit(not result.wasSuccessful())
