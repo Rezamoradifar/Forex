@@ -1,6 +1,6 @@
 # Ubuntu setup
 
-`setup_ubuntu.py` prepares a separate ORO MT5 research installation on Ubuntu 22.04 (Jammy) or 24.04 (Noble), amd64. The existing `install.py` remains a file copier for a terminal that is already installed. These programs have different jobs.
+`setup_ubuntu.py` prepares a separate ORO MT5 research installation on Ubuntu 22.04 (Jammy), 24.04 (Noble) or 26.04 (Resolute), amd64. The existing `install.py` remains a file copier for a terminal that is already installed. These programs have different jobs.
 
 ## Run
 
@@ -24,10 +24,11 @@ python3 /opt/forex-research/setup_ubuntu.py
 
 The bootstrap validates the six whitelisted project payload files and the file copier before changing the system. It checks the operating system and architecture, and refuses an unrelated existing account or installation at its reserved paths.
 
-For a new installation, it enables the i386 package architecture required by the current official WineHQ packages, configures the matching WineHQ repository and signing key, and installs the required packages through APT. It uses the official WineHQ source for the detected Ubuntu release and verifies the expected signing-key fingerprint. Conflicting existing WineHQ sources cause a clear error instead of being silently replaced. The official package sources are:
+For a new installation, it configures the matching WineHQ repository and signing key, and installs the required packages through APT. Ubuntu 22.04 and 24.04 use WineHQ's split amd64/i386 package layout, so the script enables i386 when it is absent. Ubuntu 26.04 uses the official amd64-only Resolute packages; that branch does not add or remove any foreign architecture. It uses the source for the detected Ubuntu release and verifies the expected signing-key fingerprint. Conflicting existing WineHQ sources cause a clear error instead of being silently replaced. The official package sources are:
 
 - [WineHQ Jammy source definition](https://dl.winehq.org/wine-builds/ubuntu/dists/jammy/winehq-jammy.sources)
 - [WineHQ Noble source definition](https://dl.winehq.org/wine-builds/ubuntu/dists/noble/winehq-noble.sources)
+- [WineHQ Resolute source definition](https://dl.winehq.org/wine-builds/ubuntu/dists/resolute/winehq-resolute.sources)
 - [WineHQ signing key](https://dl.winehq.org/wine-builds/winehq.key)
 
 The script does not perform an APT distribution upgrade. It does not configure SSH, grant sudo privileges to the research user, alter the firewall, open desktop ports, or create a persistent trading service. A temporary Xvfb display uses private authentication and has TCP listening disabled.
@@ -55,6 +56,8 @@ A successful run means the research files were installed into an initialized loc
 If a completed setup is detected, a rerun verifies the installation and updates only the project payload through `install.py`. It does not reinitialize the terminal or log into an account. A running research prefix must be closed before updating. The script refuses to stop a pre-existing session that it did not launch.
 
 If a run stops, preserve the error and the last output lines. Do not delete the whole installation, manually invent an `MQL5` directory, or change ownership of unrelated files to force a pass. Network failures, unavailable Ubuntu package components, an unsupported OS, and a changed vendor installer need diagnosis from their actual messages. In particular, Ubuntu must provide the `xvfb` and `xauth` packages; package availability depends on the configured Ubuntu sources.
+
+An earlier bootstrap version rejected Ubuntu 26.04 before package installation or account creation. Update the checkout and rerun the same setup command to obtain Resolute support. The printed MT5 data path is a destination created during setup, not a command to execute. The bootstrap does not substitute a Noble or Jammy repository on Resolute, and `--no-remove` keeps conflicts with an older installed Wine package layout explicit.
 
 The headless initialization is intended to prepare the research files. Full interactive desktop behavior, vendor login screens, and browser-dependent platform components need separate verification. The official Linux guide describes additional Wine Mono/Gecko installation prompts for interactive use.
 

@@ -18,7 +18,7 @@ Choose the command that matches the machine you are using. An absolute path on o
 
 | Situation | Command |
 | --- | --- |
-| Fresh Ubuntu 22.04 or 24.04, amd64, without MT5 | `python3 setup_ubuntu.py` as root; see below |
+| Fresh Ubuntu 22.04, 24.04 or 26.04, amd64, without MT5 | `python3 setup_ubuntu.py` as root; see below |
 | An existing, working MT5 installation | `python3 install.py --mt5-dir "ACTUAL_DATA_FOLDER"` as the MT5 directory owner |
 
 ### Fresh Ubuntu server
@@ -39,7 +39,7 @@ git clone https://github.com/Rezamoradifar/Forex.git /opt/forex-research
 python3 /opt/forex-research/setup_ubuntu.py
 ```
 
-The read-only `--check` option reports preflight results without installing packages. The bootstrap supports Ubuntu 22.04 and 24.04 on amd64; other systems stop with an explanation. It creates no permanent desktop or trading service. A completed setup leaves MT5 closed, with online automated trading disabled. Demo-account login and historical testing remain separate steps. Read [Ubuntu setup](docs/UBUNTU-SETUP.md) for the system changes, paths, and recovery behavior. Fresh-host end-to-end execution of this bootstrap is still pending; see [validation status](docs/VALIDATION.md).
+The read-only `--check` option reports preflight results without installing packages. The bootstrap supports Ubuntu 22.04, 24.04 and 26.04 on amd64; other systems stop with an explanation. Ubuntu 26.04 uses WineHQ's native `resolute` repository and amd64-only package layout. It creates no permanent desktop or trading service. A completed setup leaves MT5 closed, with online automated trading disabled. Demo-account login and historical testing remain separate steps. Read [Ubuntu setup](docs/UBUNTU-SETUP.md) for the system changes, paths, and recovery behavior. Fresh-host end-to-end execution of this bootstrap is still pending; see [validation status](docs/VALIDATION.md).
 
 ### Existing MT5 installation
 

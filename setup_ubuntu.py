@@ -4,7 +4,7 @@
 Run as root: python3 setup_ubuntu.py
 Read-only inspection, any user: python3 setup_ubuntu.py --check
 
-Only Ubuntu 22.04/24.04 amd64 is supported. Package installation requires
+Only Ubuntu 22.04/24.04/26.04 amd64 is supported. Package installation requires
 root; Wine and MT5 always run as the dedicated, locked forexresearch user.
 This does not log in, attach an EA, enable automated trading, or start a service.
 Python 3.8+; standard library only.
@@ -46,6 +46,11 @@ WINESERVER = Path("/opt/wine-stable/bin/wineserver")
 WINE_KEY = Path("/etc/apt/keyrings/winehq-archive.key")
 WINE_FINGERPRINT = "D43F640145369C51D786DDEA76F1A20FF987672F"
 WINE_KEY_URL = "https://dl.winehq.org/wine-builds/winehq.key"
+WINE_SOURCE_ARCHITECTURES = {
+    "jammy": ("amd64", "i386"),
+    "noble": ("amd64", "i386"),
+    "resolute": ("amd64",),
+}
 ORO_URL = "https://download.terminal.free/cdn/web/oro.capital.group/mt5/orocapitalgroup5setup.exe"
 # install.py is executable code and is deliberately pinned as well as payloads.
 INSTALLER_SHA256 = "db4320bd481873796a5613e76ee37da17d12e9c1c75477e230938f735c424f5e"
@@ -185,10 +190,10 @@ def operating_system():
         if "=" in line and not line.startswith("#"):
             key, value = line.split("=", 1)
             values[key] = value.strip().strip('"').strip("'")
-    supported = {"22.04": "jammy", "24.04": "noble"}
+    supported = {"22.04": "jammy", "24.04": "noble", "26.04": "resolute"}
     version = values.get("VERSION_ID")
     if values.get("ID") != "ubuntu" or version not in supported:
-        raise SetupError("Supported systems: Ubuntu 22.04 jammy or 24.04 noble only; detected {} {}.".format(
+        raise SetupError("Supported systems: Ubuntu 22.04 jammy, 24.04 noble, or 26.04 resolute only; detected {} {}.".format(
             values.get("ID", "unknown"), version or "unknown"))
     codename = supported[version]
     if values.get("VERSION_CODENAME", codename) != codename:
@@ -403,8 +408,9 @@ def download(url, limit, destination=None):
 
 def source_text(codename):
     return ("Types: deb\nURIs: https://dl.winehq.org/wine-builds/ubuntu\nSuites: {}\n"
-            "Components: main\nArchitectures: amd64 i386\n"
-            "Signed-By: /etc/apt/keyrings/winehq-archive.key\n").format(codename)
+            "Components: main\nArchitectures: {}\n"
+            "Signed-By: /etc/apt/keyrings/winehq-archive.key\n").format(
+                codename, " ".join(WINE_SOURCE_ARCHITECTURES[codename]))
 
 
 def canonical_source(data):
@@ -476,9 +482,11 @@ def install_packages(codename):
             atomic_write(WINE_KEY, read_regular(binary, 1024 * 1024), 0o644)
     if not target.exists():
         atomic_write(target, source_text(codename).encode("ascii"), 0o644)
-    architectures = run(["dpkg", "--print-foreign-architectures"], capture=True).stdout.split()
-    if "i386" not in architectures:
-        run(["dpkg", "--add-architecture", "i386"])
+    # Resolute's official WoW64 package is amd64-only; preserve existing foreign architectures.
+    if "i386" in WINE_SOURCE_ARCHITECTURES[codename]:
+        architectures = run(["dpkg", "--print-foreign-architectures"], capture=True).stdout.split()
+        if "i386" not in architectures:
+            run(["dpkg", "--add-architecture", "i386"])
     run(["apt-get", "update"], timeout=600, env=apt_env)
     for package in ("winehq-stable", "xvfb", "xauth", "fonts-liberation"):
         policy = run(["apt-cache", "policy", package], capture=True).stdout

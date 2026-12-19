@@ -106,6 +106,62 @@ class BootstrapTests(unittest.TestCase):
         real=self.base/'os-release'; real.write_text('ID=ubuntu\nVERSION_ID="20.04"\nVERSION_CODENAME=focal\n')
         with patch.object(m,'Path',side_effect=lambda value: real if str(value)=='/etc/os-release' else Path(value)):
             with self.assertRaisesRegex(m.SetupError,'Supported systems'): m.operating_system()
+    def test_ubuntu_resolute_amd64_supported(self):
+        real=self.base/'os-release'
+        real.write_text('ID=ubuntu\nVERSION_ID="26.04"\nVERSION_CODENAME=resolute\n')
+        path_factory=lambda value: real if str(value)=='/etc/os-release' else Path(value)
+        with patch.object(m,'Path',side_effect=path_factory), patch.object(m.os,'uname',return_value=SimpleNamespace(machine='x86_64')), patch.object(m,'run',return_value=SimpleNamespace(stdout='amd64\n')):
+            self.assertEqual(m.operating_system(), ('26.04','resolute'))
+    def test_ubuntu_resolute_codename_mismatch_rejected(self):
+        real=self.base/'os-release'
+        real.write_text('ID=ubuntu\nVERSION_ID="26.04"\nVERSION_CODENAME=noble\n')
+        with patch.object(m,'Path',side_effect=lambda value: real if str(value)=='/etc/os-release' else Path(value)), patch.object(m,'run') as command:
+            with self.assertRaisesRegex(m.SetupError,'version and codename disagree'): m.operating_system()
+            command.assert_not_called()
+    def test_exact_official_sources_for_all_supported_releases(self):
+        for codename, architectures in (('jammy','amd64 i386'),('noble','amd64 i386'),('resolute','amd64')):
+            with self.subTest(codename=codename):
+                expected=('Types: deb\nURIs: https://dl.winehq.org/wine-builds/ubuntu\n'
+                          'Suites: '+codename+'\nComponents: main\nArchitectures: '+architectures+'\n'
+                          'Signed-By: /etc/apt/keyrings/winehq-archive.key\n')
+                self.assertEqual(m.source_text(codename), expected)
+    def mocked_package_install(self, codename, foreign_architectures='', remote_source=None):
+        key=self.base/'winehq-archive.key'; key.write_bytes(b'fixture key')
+        target=self.base/('winehq-'+codename+'.sources')
+        self.package_commands=[]
+        def fake_run(command, **kwargs):
+            self.package_commands.append([str(value) for value in command])
+            if command[:2]==['dpkg','--print-foreign-architectures']:
+                return SimpleNamespace(stdout=foreign_architectures,returncode=0)
+            if command[:2]==['apt-cache','policy']:
+                return SimpleNamespace(stdout='  Candidate: 11.0.0.0~'+codename+'-1\n',returncode=0)
+            return SimpleNamespace(stdout='',returncode=0)
+        def fake_download(url, limit):
+            if url==m.WINE_KEY_URL:
+                return b'fixture key'
+            self.assertEqual(url,'https://dl.winehq.org/wine-builds/ubuntu/dists/{0}/winehq-{0}.sources'.format(codename))
+            return remote_source if remote_source is not None else m.source_text(codename).encode('ascii')
+        with patch.object(m,'WINE_KEY',key), patch.object(m,'validate_apt_sources',return_value=target), patch.object(m,'run',side_effect=fake_run), patch.object(m,'download',side_effect=fake_download), patch.object(m,'key_fingerprint'), patch.object(m,'wine_packages_ready',return_value=True):
+            m.install_packages(codename)
+        return self.package_commands
+    def test_package_architecture_changes_follow_official_release(self):
+        cases=(('jammy','',True),('noble','',True),('jammy','i386\n',False),
+               ('noble','i386\n',False),('resolute','',False),('resolute','i386\n',False))
+        for codename, existing, must_add in cases:
+            with self.subTest(codename=codename,existing=existing):
+                commands=self.mocked_package_install(codename,existing)
+                self.assertEqual(['dpkg','--add-architecture','i386'] in commands,must_add)
+                self.assertFalse(any('--remove-architecture' in command for command in commands))
+                if codename=='resolute':
+                    self.assertFalse(any(command[0]=='dpkg' for command in commands))
+                installs=[command for command in commands if command[:2]==['apt-get','install']]
+                self.assertEqual(len(installs),2)
+                self.assertTrue(all('--no-remove' in command for command in installs))
+    def test_resolute_rejects_unexpected_i386_source(self):
+        incorrect=m.source_text('resolute').replace('Architectures: amd64\n','Architectures: amd64 i386\n').encode('ascii')
+        with self.assertRaisesRegex(m.SetupError,'source format changed'):
+            self.mocked_package_install('resolute',remote_source=incorrect)
+        self.assertFalse(any(command[0]=='dpkg' for command in self.package_commands))
     def test_unknown_existing_home_rejected(self):
         self.mkdir(self.home)
         with patch.object(m,'account_or_none',return_value=None):

@@ -1,6 +1,6 @@
 {
   "kind": "temporary fixture and mocked boundary checks",
-  "tests_run": 24,
+  "tests_run": 29,
   "failures": 0,
   "errors": 0,
   "skipped": 0,
@@ -9,21 +9,26 @@
     "test_bounded_wait_allows_transient_but_rejects_persistent_processes",
     "test_cleanup_error_still_terminates_own_xvfb_group",
     "test_empty_insecure_state_directory_rejected",
+    "test_exact_official_sources_for_all_supported_releases",
     "test_exact_whitelisted_snapshot",
     "test_existing_owned_processes_refused_without_kill",
     "test_installer_tamper_fails",
     "test_key_rejects_extra_primary_and_accepts_subkey",
     "test_manifest_traversal_rejected",
     "test_nonzero_worker_result_triggers_cleanup",
+    "test_package_architecture_changes_follow_official_release",
     "test_payload_tamper_fails_before_system_changes",
     "test_prefix_marker_mismatch_rejected",
     "test_readonly_check_never_launches_wine_or_modifies_system",
     "test_ready_bootstrap_skips_apt_and_account_changes",
     "test_ready_worker_never_launches_wine_or_terminal",
     "test_real_binaries_and_standard_library_required",
+    "test_resolute_rejects_unexpected_i386_source",
     "test_source_symlink_rejected",
     "test_staging_only_whitelisted_files",
     "test_standard_ubuntu_os_release_symlink",
+    "test_ubuntu_resolute_amd64_supported",
+    "test_ubuntu_resolute_codename_mismatch_rejected",
     "test_unknown_existing_home_rejected",
     "test_unknown_existing_prefix_marker_rejected",
     "test_unsupported_ubuntu_release_rejected",
@@ -33,15 +38,106 @@
   "system_changes_executed": false,
   "fresh_ubuntu_end_to_end_tested": false,
   "checked_date": "2026-12-19",
-  "setup_ubuntu_py_sha256": "c1d8af1a350b30185c03d9dc2c54aca2dc0a29f300162b90553ca16daa49705b",
+  "setup_ubuntu_py_sha256": "4e8d59463ee6b43dbfe316fd0b5a52c5ad53e421093ce3d3b26d08986dd7dcf7",
   "test_suite": "tests/test_setup_ubuntu.py",
-  "test_suite_sha256": "7f22d0ecb7efc3f12929ede7d78983cd53d7fcf0694a95f569c32383a62096f8",
+  "test_suite_sha256": "224113743d5a2fc64df9b992e52ea92fc5ef1c9961c21a59c00da35dd47997dc",
   "syntax_check": "passed",
-  "independent_review": "completed; 6 additional isolated checks passed; no remaining review blockers identified",
+  "independent_review": "Original bootstrap review and six independent isolated checks completed; focused Ubuntu 26.04 patch independently reviewed with no blocking findings.",
   "read_only_cli_check": {
     "platform": "Debian 13, non-root",
     "result": "correctly rejected unsupported OS; payload verified; no Wine or account creation",
     "exit_code": 1
   },
-  "validation_limits": "APT, user creation, Wine, and the vendor installer were not executed by these fixture tests. No fresh supported Ubuntu end-to-end installation has been performed."
+  "validation_limits": "APT, user creation, Wine, and the vendor installer were not executed by these fixture tests. No fresh supported Ubuntu end-to-end installation has been performed.",
+  "supported_ubuntu_releases": [
+    "22.04",
+    "24.04",
+    "26.04"
+  ],
+  "resolute_repository_verification": {
+    "checked_date": "2026-12-19",
+    "distribution": {
+      "id": "ubuntu",
+      "version_id": "26.04",
+      "codename": "resolute",
+      "architecture": "amd64"
+    },
+    "source_url": "https://dl.winehq.org/wine-builds/ubuntu/dists/resolute/winehq-resolute.sources",
+    "source_fields": {
+      "Types": "deb",
+      "URIs": "https://dl.winehq.org/wine-builds/ubuntu",
+      "Suites": "resolute",
+      "Components": "main",
+      "Architectures": "amd64",
+      "Signed-By": "/etc/apt/keyrings/winehq-archive.key"
+    },
+    "source_text": "Types: deb\nURIs: https://dl.winehq.org/wine-builds/ubuntu\nSuites: resolute\nComponents: main\nArchitectures: amd64\nSigned-By: /etc/apt/keyrings/winehq-archive.key\n",
+    "key": {
+      "url": "https://dl.winehq.org/wine-builds/winehq.key",
+      "bytes": 3212,
+      "sha256": "d965d646defe94b3dfba6d5b4406900ac6c81065428bf9d9303ad7a72ee8d1b8",
+      "primary_fingerprint": "D43F640145369C51D786DDEA76F1A20FF987672F",
+      "primary_key_count": 1
+    },
+    "inrelease": {
+      "url": "https://dl.winehq.org/wine-builds/ubuntu/dists/resolute/InRelease",
+      "date": "Sat, 19 Dec 2026 08:40:23 UTC",
+      "architectures": [
+        "amd64"
+      ],
+      "signature_verified": true,
+      "verification_method": "gpg --verify with isolated temporary home and explicit dearmored keyring; return code 0 and matching VALIDSIG fingerprint",
+      "valid_signature_fingerprint": "D43F640145369C51D786DDEA76F1A20FF987672F",
+      "verification_limit": "Expected fingerprint matched; this does not assert an independent OpenPGP web-of-trust certification."
+    },
+    "packages_index": {
+      "url": "https://dl.winehq.org/wine-builds/ubuntu/dists/resolute/main/binary-amd64/Packages.gz",
+      "bytes": 72759,
+      "sha256": "4514d09bfa9066ef35e39b2850e853a3b73cf254568db5e01af011876cf0da00",
+      "matches_inrelease": true
+    },
+    "contents_index": {
+      "url": "https://dl.winehq.org/wine-builds/ubuntu/dists/resolute/Contents-amd64.gz",
+      "bytes": 108073,
+      "sha256": "d728cc6809049f1bb0c1424f4d95ceaf26c0692e4c14e919af7347fcf38c4029",
+      "matches_inrelease": true
+    },
+    "wine_stable": {
+      "version": "11.0.0.0~resolute-1",
+      "architecture": "amd64",
+      "bytes": 237892976,
+      "sha256": "3ea2463584eb0891f3e1230c3d1d71d09c9f3a03f696d46d98d79bce17808194",
+      "filename": "pool/main/w/wine/wine-stable_11.0.0.0~resolute-1_amd64.deb",
+      "dependency_behavior": "Single amd64 package with native 64-bit dependencies; no dependency on wine-stable-i386 or wine-stable-amd64. Includes i386-windows and x86_64-windows PE libraries.",
+      "replaces_and_conflicts": [
+        "wine-stable-amd64",
+        "wine-stable-i386"
+      ],
+      "enable_i386_for_this_release": false,
+      "preserve_existing_foreign_architectures": true,
+      "package_binary_downloaded_or_installed": false
+    },
+    "winehq_stable": {
+      "version": "11.0.0.0~resolute-1",
+      "architecture": "amd64",
+      "depends": "wine-stable (= 11.0.0.0~resolute-1)"
+    },
+    "verified_package_paths": [
+      "/opt/wine-stable/bin/wine",
+      "/opt/wine-stable/bin/wineserver",
+      "/opt/wine-stable/bin/wineboot",
+      "/opt/wine-stable/lib/wine/i386-windows/ntdll.dll",
+      "/opt/wine-stable/lib/wine/x86_64-windows/ntdll.dll",
+      "/opt/wine-stable/lib/wine/x86_64-windows/wineboot.exe"
+    ],
+    "ubuntu_prerequisite_pages": [
+      "https://packages.ubuntu.com/resolute/xvfb",
+      "https://packages.ubuntu.com/resolute/xauth",
+      "https://packages.ubuntu.com/resolute/fonts-liberation",
+      "https://packages.ubuntu.com/resolute/fonts-dejavu-core"
+    ],
+    "ubuntu_prerequisite_notes": "All four requested packages are available for Resolute; xvfb is in universe. APT should resolve release-specific dependencies. No Ubuntu source rewriting is required by this research.",
+    "system_changes_executed": false,
+    "fresh_ubuntu_end_to_end_tested": false
+  }
 }
