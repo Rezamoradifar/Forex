@@ -1,0 +1,121 @@
+{
+  "dates": [
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23",
+    "2026-12-24"
+  ],
+  "sha": "15ea6e456914d0c38a63f79ea9abc310c6cd45c95635f5105a17caf0db0c42bb",
+  "total_extension_rows": 1067,
+  "v310_base": {
+    "net": 0.1723,
+    "realized": 0.1723,
+    "dd": 0.0645,
+    "trades": 1,
+    "wins": 1,
+    "pf": null,
+    "open": 0,
+    "halt": false,
+    "monthly": {
+      "2026-12": 0.17225
+    },
+    "yearly": {
+      "2026": 0.17225
+    },
+    "flags": {
+      "orders": 1,
+      "maxday": 1
+    }
+  },
+  "long_run_base": {
+    "net": 0,
+    "realized": 0,
+    "dd": 0,
+    "trades": 0,
+    "wins": 0,
+    "pf": null,
+    "open": 0,
+    "halt": false,
+    "monthly": {
+      "2026-12": 0
+    },
+    "yearly": {
+      "2026": 0
+    },
+    "flags": {}
+  },
+  "v310_stress": {
+    "net": 0.1715,
+    "realized": 0.1715,
+    "dd": 0.1405,
+    "trades": 1,
+    "wins": 1,
+    "pf": null,
+    "open": 0,
+    "halt": false,
+    "monthly": {
+      "2026-12": 0.17147
+    },
+    "yearly": {
+      "2026": 0.17147
+    },
+    "flags": {
+      "orders": 1,
+      "maxday": 1
+    }
+  },
+  "long_run_stress": {
+    "net": 0,
+    "realized": 0,
+    "dd": 0,
+    "trades": 0,
+    "wins": 0,
+    "pf": null,
+    "open": 0,
+    "halt": false,
+    "monthly": {
+      "2026-12": 0
+    },
+    "yearly": {
+      "2026": 0
+    },
+    "flags": {}
+  },
+  "v310_carry": {
+    "net": 0.1683,
+    "realized": 0.1683,
+    "dd": 0.1405,
+    "trades": 1,
+    "wins": 1,
+    "pf": null,
+    "open": 0,
+    "halt": false,
+    "monthly": {
+      "2026-12": 0.16834
+    },
+    "yearly": {
+      "2026": 0.16834
+    },
+    "flags": {
+      "orders": 1,
+      "maxday": 1
+    }
+  },
+  "long_run_carry": {
+    "net": 0,
+    "realized": 0,
+    "dd": 0,
+    "trades": 0,
+    "wins": 0,
+    "pf": null,
+    "open": 0,
+    "halt": false,
+    "monthly": {
+      "2026-12": 0
+    },
+    "yearly": {
+      "2026": 0
+    },
+    "flags": {}
+  }
+}

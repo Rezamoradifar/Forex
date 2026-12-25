@@ -1,0 +1,16 @@
+[Common]
+Login=
+Server=
+KeepPrivate=1
+NewsEnable=0
+[Experts]
+Enabled=0
+AllowLiveTrading=0
+AllowDllImport=0
+Account=1
+Profile=1
+[StartUp]
+Expert=GoldTrend32
+ExpertParameters=Gold32.set
+Symbol=XAUUSD
+Period=M15

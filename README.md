@@ -1,3 +1,17 @@
+# GoldTrend 3.20 · XAUUSD demo
+
+[GoldTrend source and setup](goldtrend/README.md) · [راهنمای فارسی](goldtrend/README-fa.md) · [Expert Advisor](goldtrend/MQL5/Experts/GoldTrend32.mq5)
+
+This branch includes the GoldTrend source, offline tests and research results under `goldtrend/`. The root installers below belong to the older EURUSD project. They do **not** deploy GoldTrend. No second terminal is needed for an existing installation.
+
+```bash
+git clone --branch goldtrend-v3.20 --single-branch https://github.com/Rezamoradifar/Forex.git Forex-GoldTrend-320
+cd Forex-GoldTrend-320/goldtrend
+python3 -B check.py
+```
+
+---
+
 # Forex MT5 Research
 
 A MetaTrader 5 research Expert Advisor with source code, compiled EX5 files, a read-only connection checker, an installer for an existing MT5 data directory, and a separate Ubuntu setup command.
