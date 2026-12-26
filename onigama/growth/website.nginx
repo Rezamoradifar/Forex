@@ -1,0 +1,10 @@
+# Optional only, inside an existing HTTPS server block on the SAME machine.
+location = /ofx { return 308 /ofx/; }
+location ^~ /ofx/ {
+    access_log off;
+    client_max_body_size 4k;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-OFX-Key "";
+    proxy_pass http://127.0.0.1:18764;
+}
