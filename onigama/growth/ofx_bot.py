@@ -1,6 +1,7 @@
 """Private opt-in interface for OFX. Call handle before the existing inbox."""
 import json
 import os
+import re
 import time
 from http.client import HTTPConnection
 from urllib.parse import urlsplit
@@ -9,6 +10,8 @@ from urllib.parse import urlsplit
 _prompts = {}
 _TTL = 300
 _MAX_PROMPTS = 2048
+_CAMPAIGN = {"/campaign": "status", "/campaignpause": "pause",
+             "/campaignresume": "resume", "/campaignpreview": "preview"}
 
 
 def _post(action, body):
@@ -25,11 +28,15 @@ def _post(action, body):
         conn.request("POST", "/internal/" + action, json.dumps(body).encode(),
                      {"Content-Type": "application/json", "X-OFX-Key": key})
         with conn.getresponse() as r:
-            if action == "confirm":
+            if action in ("confirm", "stop"):
                 return r.status, {}
-            if action != "stats" or r.status != 200:
+            if action not in ("stats", "campaign") or r.status != 200:
                 return r.status, {}
-            data = json.loads(r.read(4097))
+            # A bilingual preview can exceed 4 KiB when JSON-escaped.
+            raw = r.read(40961 if action == "campaign" else 4097)
+            if len(raw) > 40960:
+                return 503, {}
+            data = json.loads(raw)
             if isinstance(data, dict):
                 return 200, data
     except Exception:
@@ -52,6 +59,12 @@ def _public_url():
 
 def handle(msg, now, owner, api):
     """Return True only for private newsletter actions, before sponsor handling."""
+    parts = (msg.get("text") or "").strip().split(maxsplit=1)
+    if not parts:
+        return False
+    cmd = parts[0].lower().removesuffix("@onigama_bot")
+    arg = parts[1].strip() if len(parts) == 2 else ""
+    stop_link = cmd == "/start" and arg.startswith("stop_")
     sender, chat = msg.get("from") or {}, msg.get("chat") or {}
     uid = sender.get("id")
     if (chat.get("type") != "private" or type(uid) is not int or uid <= 0
@@ -59,13 +72,9 @@ def handle(msg, now, owner, api):
             or any(msg.get(k) for k in ("forward_origin", "forward_date", "via_bot",
                                          "sender_chat", "business_connection_id", "is_automatic_forward"))
             or type(msg.get("date")) is not int or not -30 <= now.timestamp() - msg["date"] <= 300):
-        return False
+        # Never pass a removal link on to the general inbox in an unsafe chat.
+        return stop_link
 
-    parts = (msg.get("text") or "").strip().split(maxsplit=1)
-    if not parts:
-        return False
-    cmd = parts[0].lower().removesuffix("@onigama_bot")
-    arg = parts[1].strip() if len(parts) == 2 else ""
     clock = time.monotonic()
     while _prompts:
         first = next(iter(_prompts))
@@ -87,7 +96,7 @@ def handle(msg, now, owner, api):
         cmd = "/brief"
     if cmd == "/cancel" and old:
         cmd = "/cancelbrief"
-    if cmd not in {"/brief", "/privacy", "/subscribe", "/unsubscribe", "/leads", "/cancelbrief", "/confirm"}:
+    if not stop_link and cmd not in _CAMPAIGN and cmd not in {"/brief", "/privacy", "/subscribe", "/unsubscribe", "/leads", "/cancelbrief", "/confirm"}:
         if cmd.startswith("/"):
             _prompts.pop(uid, None)
             return False
@@ -124,6 +133,52 @@ def handle(msg, now, owner, api):
     unavailable = tr("Email service unavailable. Please try again later.",
                      "سرویس ایمیل در دسترس نیست. لطفاً بعداً دوباره تلاش کن.")
     limited = tr("Too many requests. Try again later.", "درخواست‌ها زیاد است. بعداً امتحان کن.")
+    if stop_link:
+        _prompts.pop(uid, None)
+        token = arg[5:]
+        invalid = tr("This link is invalid, expired or already used. Request a new code with /unsubscribe.",
+                     "لینک نامعتبر، منقضی یا قبلاً استفاده شده است. برای کد جدید /unsubscribe را بزن.")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{32}", token):
+            return reply(invalid)
+        status, _ = _post("stop", {"token": token})
+        if status == 200:
+            return reply(tr("Your Onigama FX email subscription has been cancelled.",
+                            "عضویت ایمیلی Onigama FX لغو شد."))
+        return reply(invalid if status == 410 else unavailable)
+    if cmd in _CAMPAIGN:
+        if uid != owner:
+            return True
+        if arg:
+            return reply(tr("Use this command without arguments.", "این دستور را بدون متن اضافی بفرست."))
+        action = _CAMPAIGN[cmd]
+        status, data = _post("campaign", {"action": action})
+        if status != 200 or not isinstance(data, dict):
+            return reply(limited if status == 429 else unavailable)
+        fields = ("eligible", "sent", "failed", "uncertain")
+        upcoming = data.get("next")
+        preview = data.get("preview") if action == "preview" else ""
+        if (type(data.get("enabled")) is not bool
+                or any(type(data.get(k)) is not int or data[k] < 0 for k in fields)
+                or not isinstance(upcoming, str) or not 1 <= len(upcoming) <= 100
+                or not upcoming.isprintable() or not isinstance(preview, str)
+                or len(preview) > 2700 or (action == "preview" and not preview.strip())):
+            return reply(unavailable)
+        # Never pass arbitrary response fields, contact details or tokens to Telegram.
+        if re.search(r"[^\s@]+@[^\s@]+|\b(?:password|authorization|api[_-]?key|token)\s*[:=]|"
+                     r"\bBearer\s+|\d{6,}:[\w-]{25,}|[A-Za-z0-9_-]{48,}",
+                     upcoming + "\n" + preview, re.I):
+            return reply(unavailable)
+        labels = tr(("Eligible", "Sent", "Failed", "Unknown delivery"),
+                    ("واجد شرایط", "ارسال‌شده", "ناموفق", "وضعیت ارسال نامشخص"))
+        lines = [tr("OFX • Email campaign", "کمپین ایمیلی OFX"),
+                 tr("Enabled", "فعال") if data["enabled"] else tr("Paused", "متوقف")]
+        lines.extend(f"{label}  {data[k]}" for label, k in zip(labels, fields))
+        lines.append(tr("Next (Tehran)  ", "نوبت بعدی (تهران)  ") + upcoming)
+        if preview:
+            lines.extend(["", tr("Preview only • No email sent", "پیش‌نمایش • ایمیلی ارسال نشد"), preview])
+        elif action == "status":
+            lines.extend(["", "/campaignpreview", "/campaignpause" if data["enabled"] else "/campaignresume"])
+        return reply("\n".join(lines))
     if cmd == "/confirm":
         code = arg.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
         if not (len(code) == 8 and code.isascii() and code.isdigit()):
@@ -155,9 +210,9 @@ def handle(msg, now, owner, api):
         return reply("\n".join(lines))
 
     privacy = tr("OFX uses your email, language and signup source to manage this newsletter. "
-                 "Your chat ID briefly links the email code to this chat. Only its hash is stored by our service. "
+                 "Your chat ID briefly links the email code to this chat. The service stores its hash. To limit repeat offers we keep a keyed email hash for seven days after sending. "
                  "Messages remain in Telegram. Confirm /unsubscribe to stop emails. Never send passwords or login codes.",
-                 "سرویس خبرنامه OFX از ایمیل، زبان و مبدأ عضویت استفاده می‌کند. شناسه گفت‌وگو موقتاً برای اتصال کد به همین چت استفاده می‌شود و فقط هش آن در سرویس ذخیره می‌شود. پیام‌ها در تلگرام می‌مانند. با تأیید /unsubscribe ارسال ایمیل متوقف می‌شود. رمز یا کد ورود نفرست.")
+                 "سرویس خبرنامه OFX از ایمیل، زبان و مبدأ عضویت استفاده می‌کند. شناسه گفت‌وگو موقتاً برای اتصال کد به همین چت استفاده می‌شود و هش آن در سرویس ذخیره می‌شود. برای جلوگیری از ارسال تکراری، هش کلیددار ایمیل تا هفت روز پس از ارسال نگهداری می‌شود. پیام‌ها در تلگرام می‌مانند. با تأیید /unsubscribe ارسال ایمیل متوقف می‌شود. رمز یا کد ورود نفرست.")
     if cmd == "/privacy":
         return reply(privacy, True)
     consent = tr("Optional • Onigama FX market updates and occasional partner offers by email, "

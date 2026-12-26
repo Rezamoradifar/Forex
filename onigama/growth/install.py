@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """OFX enrollment installer. Source files are assembled into one downloadable installer."""
-import base64, fcntl, getpass, hashlib, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, time, zlib
+import ast, base64, fcntl, getpass, hashlib, importlib.util, json, os, re, secrets, shutil, signal, stat, subprocess, sys, tempfile, time, zlib
 from pathlib import Path
 from http.client import HTTPConnection
 
@@ -40,7 +40,8 @@ def ping(key):
     try:
         con.request('POST','/internal/stats','{}',{'Content-Type':'application/json','X-OFX-Key':key})
         r=con.getresponse()
-        return r.status==200 and json.loads(r.read())['mail_ready'] is True
+        status=json.loads(r.read())
+        return r.status==200 and status.get('mail_ready') is True and status.get('campaign_ready') is True
     except Exception:return False
     finally:con.close()
 def configure(svc,existing):
@@ -70,6 +71,29 @@ def configure(svc,existing):
     if url:
         subprocess.run(['/usr/bin/python3','-I','-c','import waitress'],check=True)
     return dict(host=host,port=port,user=user,sender=sender,password=pwd,url=url,key=existing.get('key') or secrets.token_hex(32))
+
+def setup_campaign(svc,cfg,existing,publisher):
+    old=existing.get('campaign',{})
+    if old and '--campaign' not in sys.argv and '--web' not in sys.argv:
+        cfg['campaign']=old
+    else:
+        require(sys.stdin.isatty(),'Run the installer from an interactive terminal.')
+        # Read the saved constant as data. Never execute publisher code in the installer.
+        links=[n.value.value for n in ast.parse(publisher).body if isinstance(n,ast.Assign)
+               and any(isinstance(v,ast.Name) and v.id=='REGISTER' for v in n.targets)
+               and isinstance(n.value,ast.Constant) and isinstance(n.value.value,str)]
+        saved=old.get('referral') or (links[0] if len(links)==1 else '')
+        print('Current Oro referral link:',saved or '(missing)')
+        print('This link previously returned HTTP 403. Open it in your browser and check the referral first.')
+        link=input('Official Oro referral URL [Enter keeps the current link]: ').strip() or saved
+        address=input('Public business postal address for the email footer'+(' [Enter keeps current]' if old else '')+': ').strip() or old.get('address','')
+        require(8<=len(address)<=190 and address.isprintable(),'Enter a real, single-line business mailing address (8-190 characters).')
+        print('8 weekly partner emails per confirmed subscriber. Telegram controls: /campaignpreview /campaignpause /campaignresume')
+        print('For HTTPS web mode, verify the existing /ofx/ proxy and removal links first.' if cfg.get('url') else 'Removal links open the Onigama Telegram bot.')
+        agree=input('Link verified in your browser and ready to enable at the next 11:00 Tehran window? [y/N] ').strip().lower()
+        cfg['campaign']=dict(referral=link,address=address,revision=secrets.token_hex(12),enabled=agree in ('y','yes'))
+    try:svc.check_config(cfg)
+    except ValueError as exc:raise RuntimeError('Campaign setup failed. '+str(exc)+'. No changes.') from None
 
 def patch(base):
     require(sha(base.encode())==BASE,'Unexpected publisher after conversion')
@@ -142,14 +166,17 @@ def run(work):
     else:
         require(sha(current) in SUPPORTED,'Requires the original Radar 3, Seven, Hub or Oro build.')
         require(not any(p.exists() for p in (MAIL,DROP,HOME,CONF)),'Existing unrelated files at target. No changes.')
-    if '--check' in sys.argv or (prior and '--configure' not in sys.argv and '--web' not in sys.argv):
+    version=CONF/'brief.sha256'
+    current_build=sha(Path(__file__).read_bytes())
+    if '--check' in sys.argv or (prior and version.is_file() and version.read_text().strip()==current_build and not sys.argv[1:]):
         require(prior,'Not installed')
+        require((HOME/'campaign.py').exists(),'Older Brief installed. Run this installer without --check to upgrade.')
         require(active(MAIL.name) and ping((CONF/'key').read_text().strip()),'Local mail service unavailable.')
-        print('OFX Brief installed. Check /leads. Website button:',URL)
+        print('OFX Brief installed. Check /leads and /campaign. Website button:',URL)
         return
     require(PAYLOAD,'Use the bundled release installer')
     bundle=json.loads(zlib.decompress(base64.b64decode(PAYLOAD)))
-    for k in ('server.py','ofx_bot.py','landing.html','ofx-brief.service','website.nginx','button.html','migrate.py'):
+    for k in ('server.py','ofx_bot.py','campaign.py','promo.py','landing.html','ofx-brief.service','website.nginx','button.html','migrate.py'):
         (work/k).write_text(bundle[k],encoding='utf-8')
     publisher=current if prior else stage(work,current)
     svc=module('enrollment',work/'server.py')
@@ -157,14 +184,16 @@ def run(work):
     if not prior:
         import socket
         with socket.socket() as sock:sock.bind(('127.0.0.1',18764))
-    cfg=configure(svc,json.loads((CONF/'mail.json').read_text()) if prior else {})
+    existing=json.loads((CONF/'mail.json').read_text()) if prior else {}
+    cfg=configure(svc,existing.copy())
+    setup_campaign(svc,cfg,existing,publisher)
     try:svc.smtp(cfg).close()
     except Exception as e:
         raise RuntimeError('SMTP TLS/login failed ('+type(e).__name__+'). Check host, port and sending credential. No changes.') from None
     print('SMTP authentication OK. No marketing mail sent.')
     drop='[Service]\nLoadCredential=ofxkey:/etc/ofx-brief/key\nEnvironment="OFX_LEADS_URL='+cfg['url']+'"\n'
-    files={HOME/k:((work/k).read_bytes(),0o644) for k in ('server.py','ofx_bot.py','landing.html','website.nginx','button.html')}
-    files.update({CONF/'mail.json':(json.dumps(cfg).encode(),0o600),CONF/'key':(cfg['key'].encode(),0o600),marker:(sha(publisher).encode(),0o600),MAIL:((work/'ofx-brief.service').read_bytes(),0o644),DROP:(drop.encode(),0o644),APP:(publisher,0o644)})
+    files={HOME/k:((work/k).read_bytes(),0o644) for k in ('server.py','ofx_bot.py','campaign.py','promo.py','landing.html','website.nginx','button.html')}
+    files.update({version:(current_build.encode(),0o600),CONF/'mail.json':(json.dumps(cfg).encode(),0o600),CONF/'key':(cfg['key'].encode(),0o600),marker:(sha(publisher).encode(),0o600),MAIL:((work/'ofx-brief.service').read_bytes(),0o644),DROP:(drop.encode(),0o644),APP:(publisher,0o644)})
     for p in files:
         require(not p.is_symlink() and not p.parent.is_symlink(),'Unexpected symbolic link')
     back=Path(tempfile.mkdtemp(prefix='ofx-brief-rollback-',dir='/root'))
@@ -202,6 +231,9 @@ def run(work):
                 except OSError:pass
         raise
     print('OFX BRIEF READY |',READY.read_text().strip(),'| /leads | /brief')
+    print('OFX CAMPAIGN READY | /campaign | /campaignpreview | /campaignpause | /campaignresume')
+    if not existing.get('campaign') or '--campaign' in sys.argv or '--web' in sys.argv:
+        print('Scheduled for the next window.' if cfg['campaign']['enabled'] else 'Paused. Once verified, send /campaignresume privately to the bot.')
     print('Website:',URL)
     if cfg['url']:print('Optional web path requires your existing Nginx server to include /opt/ofx-brief/website.nginx:',cfg['url'])
 if __name__=='__main__':
@@ -209,7 +241,7 @@ if __name__=='__main__':
     os.environ['PATH']='/usr/sbin:/usr/bin:/sbin:/bin'
     try:
         require(os.getuid()==0,'Run as root')
-        require(set(sys.argv[1:])<={'--configure','--check','--web'},'Unknown option')
+        require(set(sys.argv[1:])<={'--configure','--check','--web','--campaign'},'Unknown option')
         signal.signal(signal.SIGTERM,lambda *_:sys.exit(1))
         with open('/run/ofx-onigama-install.lock','a') as lock,tempfile.TemporaryDirectory(prefix='ofx-install-',dir='/run') as work:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

@@ -1,4 +1,4 @@
-"""OFX enrollment service. No bulk mail, no list upload and no public read API."""
+"""OFX enrollment service. Weekly opt-in emails with no list upload or public read API."""
 import base64, csv, hashlib, hmac, html, io, json, os, re, secrets, smtplib, sqlite3, ssl, sys, threading, time
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -7,6 +7,10 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 BASE=Path(__file__).resolve().parent
+# The service and installer run with -I. Load only their adjacent, root-owned modules.
+sys.path.insert(0,str(BASE))
+from campaign import Campaign, check_config
+
 VERSION='ofx-email-v1'
 POLICY='Onigama FX market updates and occasional partner offers by email, up to three emails a week.'
 def now():
@@ -90,6 +94,7 @@ class Store:
             self.clean()
             # Ambiguous delivery after a crash: keep the code valid, never resend blindly.
             self.c.execute("UPDATE pending SET state='uncertain' WHERE state='sending'")
+        self.campaign=Campaign(self,smtp,normalize,now) if cfg.get('campaign') else None
     def secret(self,label):
         return hmac.new(self.key,label.encode(),hashlib.sha256).hexdigest()
     def clean(self):
@@ -106,7 +111,7 @@ class Store:
             self.clean()
             count=lambda query:self.c.execute('SELECT count(*) FROM '+query).fetchone()[0]
             counters=dict(self.c.execute('SELECT k,n FROM totals'))
-            return dict(active=count('active'),pending=count("pending WHERE action='subscribe'"),web=count("active WHERE source IN ('website_button','web')"),telegram=count("active WHERE source='telegram'"),unsubscribed=counters.get('unsubscribed',0),failed=counters.get('failed',0),mail_ready=bool(self.cfg.get('password')))
+            return dict(active=count('active'),pending=count("pending WHERE action='subscribe'"),web=count("active WHERE source IN ('website_button','web')"),telegram=count("active WHERE source='telegram'"),unsubscribed=counters.get('unsubscribed',0),failed=counters.get('failed',0),mail_ready=bool(self.cfg.get('password')),campaign_ready=self.campaign is not None)
     def request(self,action,data,internal,ip):
         if action not in ('subscribe','unsubscribe') or not isinstance(data,dict):return 400
         if data.get('website'):return 202
@@ -210,10 +215,13 @@ def make_app(db):
             if verb!='POST':return reply(405)
         else:
             if not db.url or not path.startswith('/ofx/'):return reply(404)
+            stop_path=db.campaign and re.fullmatch(r"/ofx/stop/([A-Za-z0-9_-]{32})",path)
             if verb=='GET':
+                if stop_path:
+                    return reply(200,page('Unsubscribe / لغو عضویت','<form method="post"><button name="List-Unsubscribe" value="One-Click">Stop all OFX emails / لغو همهٔ ایمیل‌های OFX</button></form>'))
                 if path=='/ofx/':return reply(200,landing)
                 if path=='/ofx/privacy':return reply(200,page('Privacy / حریم خصوصی',
-                    '<p>'+POLICY+' We keep your confirmed email address, language, source, consent version and timestamps until you unsubscribe. We use a mail provider for delivery. Unconfirmed requests expire after 15 minutes. Short-lived rate limits use keyed hashes. Telegram receives messages you send to the bot. We do not sell the list.</p><p dir="rtl">عضویت اختیاری برای دریافت گزارش بازار و گاهی پیشنهادهای شرکا تا سه ایمیل در هفته است. ایمیل تأییدشده، زبان، منبع و زمان و نسخه رضایت تا لغو عضویت نگهداری می‌شود. درخواست تأییدنشده بعد از ۱۵ دقیقه منقضی می‌شود. ایمیل از طریق سرویس ارسال نامه پردازش می‌شود. مکالمه با ربات در تلگرام ثبت می‌شود. فهرست را نمی‌فروشیم.</p><p>Contact: '+html.escape(db.cfg['sender'])+'</p>'))
+                    '<p>'+POLICY+' We keep your confirmed email address, language, source, consent version and timestamps until you unsubscribe. We use a mail provider for delivery. Unconfirmed requests expire after 15 minutes. A keyed hash prevents repeat promotional emails for seven days after sending. Removal clears the subscription, campaign progress and unsubscribe tokens. Anonymous send counts remain. Telegram receives messages you send to the bot. We do not sell the list.</p><p dir="rtl">عضویت اختیاری برای دریافت گزارش بازار و گاهی پیشنهادهای شرکا تا سه ایمیل در هفته است. ایمیل تأییدشده، زبان، منبع و زمان و نسخه رضایت تا لغو عضویت نگهداری می‌شود. درخواست تأییدنشده بعد از ۱۵ دقیقه منقضی می‌شود. برای جلوگیری از ارسال تکراری، هش کلیددار تا هفت روز پس از ارسال نگهداری می‌شود. با لغو، عضویت و سابقهٔ شخصی کمپین حذف می‌شود و آمار بدون نام باقی می‌ماند. ایمیل از طریق سرویس ارسال نامه پردازش می‌شود. مکالمه با ربات در تلگرام ثبت می‌شود. فهرست را نمی‌فروشیم.</p><p>Contact: '+html.escape(db.cfg['sender'])+'</p>'))
                 if path=='/ofx/unsubscribe':return reply(200,page('Unsubscribe / لغو عضویت','<form method="post"><input required type="email" name="email" maxlength="254" placeholder="Email"><button>Send removal link / ارسال لینک لغو</button></form>'))
                 if path.startswith('/ofx/verify/'):
                     intent=db.confirm(path[12:],readonly=True)
@@ -222,7 +230,7 @@ def make_app(db):
                     return reply(200,page(label,('<p>'+POLICY+'</p><p dir="rtl">گزارش بازار و گاهی پیشنهادهای شرکا، حداکثر سه ایمیل در هفته</p>' if intent=='subscribe' else '')+'<form method="post"><button name="accept" value="yes">'+label+'</button></form>'))
                 return reply(404)
             if verb!='POST':return reply(405)
-            if env.get('HTTP_ORIGIN')!=db.url.removesuffix('/ofx/'):return reply(403)
+            if not stop_path and env.get('HTTP_ORIGIN')!=db.url.removesuffix('/ofx/'):return reply(403)
         try:
             n=int(env.get('CONTENT_LENGTH') or 0)
             if not 0<n<=2048:return reply(413)
@@ -230,6 +238,10 @@ def make_app(db):
             typ=env.get('CONTENT_TYPE','').split(';')[0]
             if not internal and typ=='application/x-www-form-urlencoded':
                 payload=parse_qs(raw,max_num_fields=4)
+                if stop_path and payload=={'List-Unsubscribe':['One-Click']}:
+                    if not db.campaign.stop(stop_path.group(1)):
+                        return reply(410,page('Expired or used / منقضی یا استفاده شده',''))
+                    return reply(200,page('Unsubscribed / عضویت لغو شد',''))
                 if path.startswith('/ofx/verify/') and payload.get('accept')==['yes']:
                     ok=db.confirm(path[12:])
                     if not ok:return reply(410,page('Expired or used / منقضی یا استفاده شده',''))
@@ -242,6 +254,10 @@ def make_app(db):
             data=json.loads(raw)
             if not isinstance(data,dict):return reply(400)
             if internal:
+                if path=='/internal/campaign' and db.campaign:
+                    return reply(200,db.campaign.control(data.get('action')))
+                if path=='/internal/stop' and db.campaign:
+                    return reply(200 if db.campaign.stop(data.get('token')) else 410)
                 if path=='/internal/stats':return reply(200,db.stats())
                 if path=='/internal/confirm':
                     result=db.confirm(data.get('code'),str(data.get('actor','')))
@@ -271,6 +287,7 @@ def main():
     db=Store(Path(os.environ['STATE_DIRECTORY'])/'contacts.db',cfg)
     app=make_app(db)
     threading.Thread(target=db.loop,daemon=True).start()
+    if db.campaign:threading.Thread(target=db.campaign.loop,daemon=True).start()
     if cfg.get('url'):
         from waitress import serve
         serve(app,host='127.0.0.1',port=18764,threads=4,max_request_body_size=4096,channel_timeout=12,expose_tracebacks=False)
